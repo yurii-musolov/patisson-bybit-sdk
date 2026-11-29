@@ -16,7 +16,7 @@ Every version change must be treated as a breaking change, including minor and p
 
 Users are strongly advised to pin an exact version, for example:
 
-```rs
+```toml
 patisson-bybit-sdk = "=0.5.0"
 ```
 
@@ -243,16 +243,19 @@ See `examples/account-state.rs` for a complete program.
 
 ## Migration from 0.4
 
-0.5.0 fixes the public spot and option streams, checked on mainnet:
+0.5.0 has breaking changes. It fixes the public spot and option streams,
+checked on mainnet:
 
 - **`TradeSnapshotMsg::tick_direction`** is `Option`: spot and option
   trades have no tick direction, and every one of them failed to parse
   in 0.4.
-- **`OrderbookMsg::Snapshot` and `Delta`** have an `id` (option stream).
+- **`OrderbookMsg::Snapshot` and `Delta`** have an `id` (option stream);
+  struct literals of them must set it.
 
-The public spot, option and linear futures streams (tickers, trades,
-klines, order books, subscribe replies) were checked on mainnet. Private
-streams and REST responses still follow the docs only.
+The public spot and option streams (tickers, trades, klines, order books,
+subscribe replies) and the linear futures ticker were checked on mainnet.
+The other linear and inverse streams, private streams and REST responses
+still follow the docs only.
 
 ## Migration from 0.3
 
