@@ -859,7 +859,7 @@ pub struct TradeSnapshotMsg {
     #[serde(rename = "p")]
     pub price: Decimal,
     /// Direction of the last price change; perpetuals and futures only.
-    #[serde(rename = "L", default)]
+    #[serde(rename = "L", default, deserialize_with = "empty_string_as_none")]
     pub tick_direction: Option<TickDirection>,
     /// Trade id.
     #[serde(rename = "i")]
@@ -2990,6 +2990,13 @@ mod tests {
         // Shapes seen on the mainnet spot and option streams (2026-11-29).
         let spot = r#"{"topic":"publicTrade.BTCUSDT","ts":1795981571702,"type":"snapshot","data":[{"i":"2290000001285974550","T":1795981571700,"p":"60411","v":"0.009","S":"Buy","s":"BTCUSDT","BT":false,"RPI":false,"seq":119242583000}]}"#;
         let IncomingMessage::Trade(TradeMsg::Snapshot { data, .. }) = parse(spot) else {
+            panic!("not a trade");
+        };
+        assert_eq!(data[0].tick_direction, None);
+
+        // An empty `L` means the same as a missing one.
+        let empty = spot.replace(r#""BT":false"#, r#""L":"","BT":false"#);
+        let IncomingMessage::Trade(TradeMsg::Snapshot { data, .. }) = parse(&empty) else {
             panic!("not a trade");
         };
         assert_eq!(data[0].tick_direction, None);
