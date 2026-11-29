@@ -12,7 +12,7 @@
 
 use bybit::{
     http::*,
-    ws::{FastExecutionMsg, IncomingMessage, TickerMsg, TickerSnapshot, TopicMessage},
+    ws::{IncomingMessage, TickerMsg, TickerSnapshot, TopicMessage},
 };
 use serde::de::DeserializeOwned;
 
@@ -150,18 +150,10 @@ fn private_stream_messages_match_the_documentation() {
     };
     assert!(position.data[0].break_even_price.is_some());
 
-    // `execution.fast` has no bare topic name, so only `from_json` parses
-    // it; check its items strictly on their own.
-    let json = fixture("ws/fast_execution.json");
-    let message = IncomingMessage::from_json(&json).unwrap();
     assert!(matches!(
-        message,
-        IncomingMessage::Topic(TopicMessage::FastExecution(_))
+        parse_topic("fast_execution.json"),
+        TopicMessage::FastExecution(_)
     ));
-    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
-    let (_, ignored): (Vec<FastExecutionMsg>, _) =
-        bybit::__private::unmodelled_fields(&value["data"].to_string()).unwrap();
-    assert!(ignored.is_empty(), "fields not modelled: {ignored:?}");
 }
 
 #[test]

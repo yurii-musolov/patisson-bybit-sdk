@@ -1031,31 +1031,35 @@ pub struct AllLiquidationSnapshotMsg {
 
 crate::serde::internally_tagged! {
     tag = "topic", remote = "TopicMessage";
-    /// The `Deserialize` impl only accepts the bare topic names; `IncomingMessage::from_json`
-    /// also accepts topics with a category suffix (e.g. `order.linear`). The
-    /// variant names the topic and every data item carries its category.
+    /// A private stream message. The topic may carry a category suffix
+    /// (`order.linear`, `execution.fast.spot`, `dcp.future`); the variant
+    /// names the topic and every data item carries its category.
     #[derive(PartialEq, Debug)]
     pub enum TopicMessage {
         /// Order updates (`order` topic).
-        #[serde(rename = "order")]
+        #[serde(rename = "order", alias = "order.spot", alias = "order.linear", alias = "order.inverse", alias = "order.option")]
         Order(PrivateMsg<Vec<OrderMsg>>),
         /// Position updates (`position` topic).
-        #[serde(rename = "position")]
+        #[serde(rename = "position", alias = "position.spot", alias = "position.linear", alias = "position.inverse", alias = "position.option")]
         Position(PrivateMsg<Vec<PositionMsg>>),
         /// Wallet updates (`wallet` topic).
         #[serde(rename = "wallet")]
         Wallet(PrivateMsg<Vec<WalletMsg>>),
         /// Executions (`execution` topic).
-        #[serde(rename = "execution")]
+        #[serde(rename = "execution", alias = "execution.spot", alias = "execution.linear", alias = "execution.inverse", alias = "execution.option")]
         Execution(PrivateMsg<Vec<ExecutionMsg>>),
         /// Fast execution: fills arrive immediately, before settlement completes.
-        #[serde(rename = "fastExecution")]
+        #[serde(
+            rename = "fastExecution",
+            alias = "execution.fast",
+            alias = "execution.fast.spot", alias = "execution.fast.linear", alias = "execution.fast.inverse", alias = "execution.fast.option"
+        )]
         FastExecution(PrivateMsg<Vec<FastExecutionMsg>>),
         /// Option greek updates.
         #[serde(rename = "greeks")]
         Greeks(PrivateMsg<Vec<GreekMsg>>),
         /// Disconnection and Cancellation Protection status update.
-        #[serde(rename = "dcp")]
+        #[serde(rename = "dcp", alias = "dcp.future", alias = "dcp.spot", alias = "dcp.option")]
         Dcp(PrivateMsg<DcpMsg>),
     }
 }
@@ -2948,6 +2952,25 @@ mod tests {
         let (message, ignored) = crate::serde::unmodelled_in(|| IncomingMessage::from_json(dcp));
         message.unwrap();
         assert_eq!(ignored, ["PrivateFrame<DcpMsg>: data.new"]);
+    }
+
+    #[test]
+    fn deserialize_recognizes_topics_with_a_suffix_like_from_json() {
+        let item = r#"{"category":"linear","symbol":"BTCUSDT","execId":"1","execPrice":"1","execQty":"1","orderId":"1","isMaker":false,"orderLinkId":"","side":"Buy","execTime":"1","seq":1}"#;
+        for topic in ["execution.fast", "execution.fast.linear", "fastExecution"] {
+            let json = format!(r#"{{"topic":"{topic}","creationTime":1,"data":[{item}]}}"#);
+            let fast = IncomingMessage::from_json(&json).unwrap();
+            assert!(
+                matches!(fast, IncomingMessage::Topic(TopicMessage::FastExecution(_))),
+                "{topic}"
+            );
+            let derived: IncomingMessage = strict(|| deserialize_json(&json).unwrap());
+            assert_eq!(fast, derived, "{topic}");
+        }
+
+        let dcp = r#"{"topic":"dcp.future","id":"1","creationTime":1,"data":{"product":"DERIVATIVES","dcpStatus":"ON","timeWindow":10,"updatedAt":"1"}}"#;
+        let derived: IncomingMessage = strict(|| deserialize_json(dcp).unwrap());
+        assert_eq!(IncomingMessage::from_json(dcp).unwrap(), derived);
     }
 
     #[test]

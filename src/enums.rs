@@ -1560,7 +1560,7 @@ pub enum Topic {
     OrderAllCategory,
     /// Wallet balance (`wallet`).
     Wallet,
-    /// option only.
+    /// Greeks of the option positions (`greeks`, options only).
     Greek,
     /// Disconnection Cancellation Protection status (`dcp.{function}`).
     Dcp(DcpFunction),
@@ -1583,7 +1583,7 @@ impl fmt::Display for Topic {
             Self::Order(category) => format!("order.{category}"),
             Self::OrderAllCategory => "order".to_string(),
             Self::Wallet => "wallet".to_string(),
-            Self::Greek => "greek".to_string(),
+            Self::Greek => "greeks".to_string(),
             Self::Dcp(function) => format!("dcp.{function}"),
         };
         write!(f, "{value}")
@@ -1679,7 +1679,8 @@ impl<'de> Deserialize<'de> for Topic {
                 "execution" => Ok(Self::ExecutionAllCategory),
                 "order" => Ok(Self::OrderAllCategory),
                 "wallet" => Ok(Self::Wallet),
-                "greek" => Ok(Self::Greek),
+                // `greek` is what earlier versions sent; Bybit names it `greeks`.
+                "greeks" | "greek" => Ok(Self::Greek),
                 _ => {
                     let msg = String::from("invalid stream format");
                     Err(serde::de::Error::custom(msg))
@@ -1898,7 +1899,7 @@ mod tests {
             (Topic::Order(Category::Linear), r#""order.linear""#),
             (Topic::OrderAllCategory, r#""order""#),
             (Topic::Wallet, r#""wallet""#),
-            (Topic::Greek, r#""greek""#),
+            (Topic::Greek, r#""greeks""#),
             (Topic::Dcp(DcpFunction::Future), r#""dcp.future""#),
         ];
         cases.iter().for_each(|(category, expected)| {
@@ -1943,6 +1944,7 @@ mod tests {
             (r#""order.linear""#, Topic::Order(Category::Linear)),
             (r#""order""#, Topic::OrderAllCategory),
             (r#""wallet""#, Topic::Wallet),
+            (r#""greeks""#, Topic::Greek),
             (r#""greek""#, Topic::Greek),
             (r#""dcp.future""#, Topic::Dcp(DcpFunction::Future)),
         ];
