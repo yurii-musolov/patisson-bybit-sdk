@@ -140,7 +140,8 @@ impl Stream {
                 if self.dropped == 0 {
                     warn!("event queue full, dropping events");
                 }
-                debug!(event = ?dropped, "event dropped");
+                // Only the kind: the payload may be private account data.
+                debug!(kind = event_kind(&dropped), "event dropped");
                 self.dropped += 1;
             }
             Err(mpsc::error::TrySendError::Closed(_)) => debug!("event receiver dropped"),
@@ -664,11 +665,51 @@ fn ping() -> Message {
     Message::Text(r#"{"op":"ping"}"#.into())
 }
 
+/// What a data event is, for logs that must not print its payload
+/// (orders, positions, executions and wallets are private account data).
+fn event_kind(event: &Event) -> &'static str {
+    use crate::ws::TopicMessage;
+
+    match event {
+        Event::Message(msg) => match msg {
+            IncomingMessage::Command(_) => "Command",
+            IncomingMessage::TradeReply(_) => "TradeReply",
+            IncomingMessage::Ticker(_) => "Ticker",
+            IncomingMessage::Trade(_) => "Trade",
+            IncomingMessage::KLine(_) => "KLine",
+            IncomingMessage::Orderbook(_) => "Orderbook",
+            IncomingMessage::AllLiquidation(_) => "AllLiquidation",
+            IncomingMessage::Topic(topic) => match topic {
+                TopicMessage::Order(_) => "Order",
+                TopicMessage::Position(_) => "Position",
+                TopicMessage::Wallet(_) => "Wallet",
+                TopicMessage::Execution(_) => "Execution",
+                TopicMessage::FastExecution(_) => "FastExecution",
+                TopicMessage::Greeks(_) => "Greeks",
+                TopicMessage::Dcp(_) => "Dcp",
+            },
+        },
+        Event::ParseError(_) => "ParseError",
+        _ => "Lifecycle",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ws::OutgoingMessage;
     use tokio::net::TcpListener;
+
+    #[test]
+    fn dropped_events_are_logged_by_kind_only() {
+        let wallet = r#"{"topic":"wallet","id":"1","creationTime":1,"data":[]}"#;
+        let event = Event::Message(IncomingMessage::from_json(wallet).unwrap());
+        assert_eq!(event_kind(&event), "Wallet");
+        assert_eq!(
+            event_kind(&Event::ParseError("secret".into())),
+            "ParseError"
+        );
+    }
 
     /// Local WebSocket server that accepts any number of connections and
     /// answers the close handshake. Returns its `ws://` URL.
