@@ -2,7 +2,10 @@ use std::collections::HashMap;
 
 use rust_decimal::{Decimal, serde::str_option::deserialize as option_decimal};
 use serde::{Deserialize, Serialize};
-use serde_aux::prelude::deserialize_number_from_string as number;
+use serde_aux::prelude::{
+    deserialize_number_from_string as number,
+    deserialize_option_number_from_string as option_number,
+};
 
 use crate::{
     AccountType, DCPProduct, MarginMode, Second, SpotHedgingStatus, Timestamp, UnifiedMarginStatus,
@@ -173,6 +176,10 @@ pub struct WalletCoin {
     /// Borrow amount by spot margin trade and manual borrow amount (does not include borrow amount by spot margin active order). spotBorrow field corresponding to spot liabilities is detailed in the announcement.
     #[serde(default, deserialize_with = "option_decimal")]
     pub spot_borrow: Option<Decimal>,
+    /// Platform collateral restriction of the coin: -1, 0, 1 or 2 (see the
+    /// Get Wallet Balance docs).
+    #[serde(default, deserialize_with = "option_number")]
+    pub col_res: Option<i8>,
 }
 
 impl Unique<String> for WalletCoin {

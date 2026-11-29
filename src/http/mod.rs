@@ -736,6 +736,7 @@ mod tests {
             margin_collateral: true,
             collateral_switch: true,
             spot_borrow: Some(dec!(0)),
+            col_res: None,
         };
         let coin = HashMap::from([(Unique::unique_key(&coin), coin)]);
         let expected = Resp {
@@ -839,6 +840,7 @@ mod tests {
             margin_collateral: true,
             collateral_switch: true,
             spot_borrow: Some(dec!(0)),
+            col_res: None,
         };
         let coin = HashMap::from([(Unique::unique_key(&coin), coin)]);
         let expected = Resp {
