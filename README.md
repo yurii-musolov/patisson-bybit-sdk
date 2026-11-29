@@ -17,7 +17,7 @@ Every version change must be treated as a breaking change, including minor and p
 Users are strongly advised to pin an exact version, for example:
 
 ```rs
-patisson-bybit-sdk = "=0.3.0"
+patisson-bybit-sdk = "=0.4.0"
 ```
 
 ### Maintenance Policy
@@ -49,7 +49,7 @@ REST and WebSocket share one TLS backend, selected with a Cargo feature
   Windows, Security.framework on macOS).
 
 ```toml
-patisson-bybit-sdk = { version = "=0.3.0", default-features = false, features = ["native-tls"] }
+patisson-bybit-sdk = { version = "=0.4.0", default-features = false, features = ["native-tls"] }
 ```
 
 ## Examples
@@ -240,6 +240,39 @@ while let Some(event) = events.recv().await {
 ```
 
 See `examples/account-state.rs` for a complete program.
+
+## Migration from 0.3
+
+0.4.0 has breaking changes. The response models now follow the official
+Bybit V5 docs, and several of them did not parse real responses before:
+
+- **Tickers (WebSocket).** `TickerMsg::Snapshot` has an `id` and its `data` is
+  `TickerSnapshot::{Linear, Option, Spot}`: spot and option tickers have
+  their own fields (`SpotTickerMsg`, `OptionTickerMsg`).
+  `TickerSnapshotMsg::funding_rate` is `Option` (futures send `""`).
+- **`FastExecutionMsg`** has only the fields `execution.fast` sends.
+- **`IncomingMessage::CommandResp`** is the subscribe reply of the option
+  and spread public streams; add a `_` arm to exhaustive matches.
+- **`Topic::Greek`** subscribes to `greeks` (it sent `greek`, which Bybit
+  rejected).
+- **`CancelAllOrdersResponse`** is a struct with `list` and `success`.
+- **Now `Option`:** `ExecutionEntry::closed_size`,
+  `TransactionLog::bonus_change` and `funding`, `DepositRecord::deposit_fee`,
+  `DeliveryRecord::entry_price`, `SpotAsset::withdraw`.
+  `APIKeyInformation::deadline_day` is `i64`.
+- **New public fields** on many response structs, `Resp` and `List`: struct
+  literals of these types must set them.
+- **Deprecated:** `switch_cross_isolated_margin`, `set_risk_limit`,
+  `save_transfer_sub_member` and `get_asset_info`; the docs list their
+  endpoints as abandoned.
+
+New: a field Bybit adds to a response is logged once with `tracing::warn!`
+(per type and field), so you know an SDK update may expose it. Fixed:
+`txID` of deposit and withdrawal records (and the `tx_id` filters),
+`DepositStatus`, `execution.fast`, linear futures tickers.
+
+The changes follow the official docs and are not yet checked against the
+live API.
 
 ## Migration from 0.2
 
