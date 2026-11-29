@@ -770,6 +770,27 @@ pub struct InverseLinearInstrumentsInfo {
     pub lower_funding_rate: Decimal,
     /// Risk parameters for limit order price. Note that the formula changed in May 2026.
     pub risk_parameters: RiskParameters,
+    /// Symbol type, e.g. `innovation`, `adventure`; `None` when empty.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub symbol_type: Option<String>,
+    /// Tags of the symbol.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// Display name in the UI (TradFi perpetuals).
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub display_name: Option<String>,
+    /// Full name of the underlying (TradFi perpetuals).
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub full_name: Option<String>,
+    /// Market region of the underlying (TradFi perpetuals).
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub market_region: Option<String>,
+    /// Ticker of the underlying (TradFi perpetuals).
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub underlying_ticker: Option<String>,
+    /// Whether unrealised profit of this symbol cannot be withdrawn.
+    #[serde(default)]
+    pub forbid_upl_withdrawal: Option<bool>,
     /// Whether the contract is a pre-market contract When the pre-market contract is converted to official contract, it will be false.
     pub is_pre_listing: bool,
     /// If isPreListing=false, preListingInfo=null If isPreListing=true, preListingInfo is an object.
@@ -841,6 +862,12 @@ pub struct SpotInstrumentsInfo {
     /// Whether or not this is an innovation zone token. 0: false, 1: true
     #[serde(deserialize_with = "string_to_bool")]
     pub innovation: bool,
+    /// Symbol type, e.g. `innovation`, `adventure`, `xstocks`; `None` when empty.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub symbol_type: Option<String>,
+    /// Multiplier of an xStocks symbol (`symbolType` = `xstocks`), `1` otherwise.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub xstock_multiplier: Option<Decimal>,
     /// Instrument status
     pub status: Status,
     /// Margin trade symbol or not
@@ -924,6 +951,15 @@ pub struct SpotLotSizeFilter {
     pub min_order_amt: Decimal,
     /// Maximum order amount
     pub max_order_amt: Decimal,
+    /// Maximum quantity of a limit order.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub max_limit_order_qty: Option<Decimal>,
+    /// Maximum quantity of a market order.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub max_market_order_qty: Option<Decimal>,
+    /// Maximum size of a post-only limit order.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub post_only_max_limit_order_size: Option<Decimal>,
 }
 
 /// Part of the response of `/v5/market/instruments-info`.
@@ -946,6 +982,9 @@ pub struct PreListingInfo {
     pub phases: Vec<Phase>,
     /// Action fee info.
     pub auction_fee_info: AuctionFeeInfo,
+    /// Whether the call auction phase is skipped.
+    #[serde(default)]
+    pub skip_call_auction: Option<bool>,
 }
 
 /// Part of the response of `/v5/market/instruments-info`.
