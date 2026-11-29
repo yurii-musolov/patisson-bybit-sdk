@@ -8,8 +8,8 @@ use crate::{
     http::{OrderbookLevel, WalletCoin},
     serde::{deserialize_json, hash_map, peek_json},
     serde::{
-        empty_string_as_none, empty_string_or_vec, int_to_bool, string_to_bool,
-        string_to_option_bool,
+        empty_string_as_none, empty_string_or_vec, int_to_bool, option_timestamp_or_datetime,
+        string_to_bool, string_to_option_bool,
     },
 };
 
@@ -43,6 +43,9 @@ pub enum IncomingMessage {
     AllLiquidation(AllLiquidationMsg),
     /// Private stream data (orders, positions, executions, wallet, ...).
     Topic(TopicMessage),
+    /// Reply of the option and spread public streams to `subscribe` and
+    /// `unsubscribe` (`"type": "COMMAND_RESP"`, no `op`).
+    CommandResp(CommandResp),
 }
 crate::serde::untagged!(IncomingMessage {
     Command(CommandMsg) if "op",
@@ -53,6 +56,7 @@ crate::serde::untagged!(IncomingMessage {
     Orderbook(OrderbookMsg) if "topic",
     AllLiquidation(AllLiquidationMsg) if "topic",
     Topic(TopicMessage) if "topic",
+    CommandResp(CommandResp) if "success",
 });
 
 /// The fields needed to pick the message type; everything else is skipped.
@@ -93,6 +97,7 @@ struct Frame<D> {
 struct PrivateFrame<T> {
     #[serde(rename = "topic")]
     _topic: String,
+    #[serde(default)]
     id: String,
     creation_time: Timestamp,
     data: T,
@@ -143,15 +148,19 @@ impl IncomingMessage {
             return deserialize_json(json).map(Self::Command);
         }
         let Some(topic) = envelope.topic else {
+            if envelope.kind.as_deref() == Some("COMMAND_RESP") {
+                return deserialize_json(json).map(Self::CommandResp);
+            }
             return deserialize_json(json);
         };
         let (kind, rest) = topic.split_once('.').unwrap_or((&topic, ""));
 
         match kind {
             "tickers" => match envelope.kind.as_deref() {
-                Some("snapshot") => deserialize_json::<Frame<TickerSnapshotMsg>>(json).map(|f| {
+                Some("snapshot") => deserialize_json::<Frame<TickerSnapshot>>(json).map(|f| {
                     Self::Ticker(Box::new(TickerMsg::Snapshot {
                         topic: f.topic,
+                        id: f.id,
                         cs: f.cs,
                         ts: f.ts,
                         data: f.data,
@@ -327,6 +336,41 @@ pub struct TradeReplyHeader {
     pub time_now: Option<Timestamp>,
 }
 
+/// Reply of the option and spread public streams to `subscribe` and
+/// `unsubscribe`. Unlike [`CommandMsg`] it carries no `op`, and it lists the
+/// topics that succeeded and failed.
+#[derive(PartialEq, Deserialize, Debug)]
+pub struct CommandResp {
+    /// Whether the request succeeded.
+    pub success: bool,
+    /// Connection id.
+    #[serde(default, alias = "connId")]
+    pub conn_id: Option<String>,
+    /// `req_id` of the request, if the reply carries it.
+    #[serde(default, alias = "reqId", deserialize_with = "empty_string_as_none")]
+    pub req_id: Option<String>,
+    /// Result message, e.g. an error description.
+    #[serde(default, alias = "retMsg", deserialize_with = "empty_string_as_none")]
+    pub ret_msg: Option<String>,
+    /// Topics that succeeded and failed.
+    pub data: CommandRespData,
+    /// Always `COMMAND_RESP`.
+    #[serde(rename = "type")]
+    pub kind: String,
+}
+
+/// `data` of a [`CommandResp`].
+#[derive(PartialEq, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandRespData {
+    /// Topics that could not be (un)subscribed.
+    #[serde(default)]
+    pub fail_topics: Vec<String>,
+    /// Topics that were (un)subscribed.
+    #[serde(default)]
+    pub success_topics: Vec<String>,
+}
+
 crate::serde::internally_tagged! {
     tag = "op", remote = "CommandMsg";
     /// Reply of a public or private stream to a command.
@@ -382,8 +426,11 @@ crate::serde::internally_tagged! {
             /// `req_id` of the request, if it had one.
             #[serde(default, alias = "reqId", deserialize_with = "empty_string_as_none")]
             req_id: Option<String>,
+            /// Result code (order entry stream).
+            #[serde(default, rename = "retCode")]
+            ret_code: Option<i64>,
             /// Result message, e.g. an error description.
-            #[serde(default, deserialize_with = "empty_string_as_none")]
+            #[serde(default, alias = "retMsg", deserialize_with = "empty_string_as_none")]
             ret_msg: Option<String>,
             /// Connection id.
             #[serde(default, alias = "connId")]
@@ -394,6 +441,9 @@ crate::serde::internally_tagged! {
             /// Whether the request succeeded.
             #[serde(default)]
             success: Option<bool>,
+            /// The server timestamp of a heartbeat reply (order entry stream).
+            #[serde(default)]
+            data: Option<Vec<String>>,
         },
         /// Heartbeat reply of spot and linear/inverse public streams
         /// (`"op": "ping", "ret_msg": "pong"`).
@@ -429,13 +479,16 @@ crate::serde::internally_tagged! {
         Snapshot {
             /// Topic of the message.
             topic: Topic,
+            /// Message ID (option stream).
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            id: Option<String>,
             /// Cross sequence.
             #[serde(default, deserialize_with = "option_number")]
             cs: Option<u64>,
             /// Time the system generated the data, milliseconds.
             ts: Timestamp,
             /// Message data.
-            data: TickerSnapshotMsg,
+            data: TickerSnapshot,
         },
         /// Changed fields only.
         #[serde(rename = "delta")]
@@ -453,7 +506,7 @@ crate::serde::internally_tagged! {
     }
 }
 
-/// Full ticker of a symbol.
+/// Full ticker of a linear or inverse contract.
 #[derive(PartialEq, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct TickerSnapshotMsg {
@@ -494,10 +547,11 @@ pub struct TickerSnapshotMsg {
     pub turnover24h: Decimal,
     /// Volume over 24 hours.
     pub volume24h: Decimal,
-    /// Funding rate.
-    pub funding_rate: Decimal,
-    /// Next funding time, milliseconds.
-    #[serde(default, deserialize_with = "number")]
+    /// Funding rate; `None` for futures (Bybit sends `""`).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub funding_rate: Option<Decimal>,
+    /// Next funding time, milliseconds; 0 for futures (Bybit sends `""`).
+    #[serde(default, deserialize_with = "crate::serde::timestamp_or_zero")]
     pub next_funding_time: Timestamp,
     /// Best bid price.
     pub bid1_price: Decimal,
@@ -508,7 +562,7 @@ pub struct TickerSnapshotMsg {
     /// Best ask size.
     pub ask1_size: Decimal,
     /// Delivery time, milliseconds (futures).
-    #[serde(default, deserialize_with = "option_number")]
+    #[serde(default, deserialize_with = "option_timestamp_or_datetime")]
     pub delivery_time: Option<Timestamp>,
     /// Basis rate (futures).
     #[serde(default, deserialize_with = "option_decimal")]
@@ -519,6 +573,141 @@ pub struct TickerSnapshotMsg {
     /// Predicted delivery price (futures).
     #[serde(default, deserialize_with = "option_decimal")]
     pub predicted_delivery_price: Option<Decimal>,
+    /// Open interest size (single side).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub single_open_interest: Option<Decimal>,
+    /// Open interest value (single side).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub single_open_interest_value: Option<Decimal>,
+    /// Funding interval, hours (perpetuals).
+    #[serde(default, deserialize_with = "option_number")]
+    pub funding_interval_hour: Option<u32>,
+    /// Upper and lower limit of the funding rate (perpetuals).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub funding_cap: Option<Decimal>,
+    /// Annual basis rate (futures).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub basis_rate_year: Option<Decimal>,
+    /// Basis (futures).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub basis: Option<Decimal>,
+}
+
+/// `data` of a ticker snapshot. Its shape depends on the stream: linear and
+/// inverse contracts, options and spot each send their own fields.
+#[derive(PartialEq, Debug)]
+pub enum TickerSnapshot {
+    /// Linear or inverse contract (has `tickDirection`).
+    Linear(TickerSnapshotMsg),
+    /// Option (has `underlyingPrice`).
+    Option(OptionTickerMsg),
+    /// Spot.
+    Spot(SpotTickerMsg),
+}
+impl<'de> Deserialize<'de> for TickerSnapshot {
+    /// The variant is chosen by its keys (`tickDirection`: linear/inverse,
+    /// `underlyingPrice`: option, otherwise spot), so a parse error is
+    /// reported as such instead of falling through to another variant.
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use crate::serde::{RawObject, variant};
+        use serde::de::Error as _;
+
+        let raw = <Box<serde_json::value::RawValue>>::deserialize(deserializer)?;
+        let object =
+            RawObject::parse(&raw).ok_or_else(|| D::Error::custom("expected an object"))?;
+        let owner = std::any::type_name::<Self>();
+        if object.has("tickDirection") {
+            variant(owner, "linear", raw.get()).map(Self::Linear)
+        } else if object.has("underlyingPrice") {
+            variant(owner, "option", raw.get()).map(Self::Option)
+        } else {
+            variant(owner, "spot", raw.get()).map(Self::Spot)
+        }
+        .map_err(D::Error::custom)
+    }
+}
+
+/// Ticker of an option (`tickers.*` on the option stream).
+#[derive(PartialEq, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct OptionTickerMsg {
+    /// Symbol name.
+    pub symbol: String,
+    /// Best bid price.
+    pub bid_price: Decimal,
+    /// Best bid size.
+    pub bid_size: Decimal,
+    /// Best bid IV.
+    pub bid_iv: Decimal,
+    /// Best ask price.
+    pub ask_price: Decimal,
+    /// Best ask size.
+    pub ask_size: Decimal,
+    /// Best ask IV.
+    pub ask_iv: Decimal,
+    /// Last price.
+    pub last_price: Decimal,
+    /// Highest price in the last 24 hours.
+    pub high_price24h: Decimal,
+    /// Lowest price in the last 24 hours.
+    pub low_price24h: Decimal,
+    /// Mark price.
+    pub mark_price: Decimal,
+    /// Index price.
+    pub index_price: Decimal,
+    /// Mark price IV.
+    pub mark_price_iv: Decimal,
+    /// Underlying price.
+    pub underlying_price: Decimal,
+    /// Open interest size.
+    pub open_interest: Decimal,
+    /// Turnover for 24h.
+    pub turnover24h: Decimal,
+    /// Volume for 24h.
+    pub volume24h: Decimal,
+    /// Total volume.
+    pub total_volume: Decimal,
+    /// Total turnover.
+    pub total_turnover: Decimal,
+    /// Delta.
+    pub delta: Decimal,
+    /// Gamma.
+    pub gamma: Decimal,
+    /// Vega.
+    pub vega: Decimal,
+    /// Theta.
+    pub theta: Decimal,
+    /// Predicted delivery price; set 30 minutes before delivery.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub predicted_delivery_price: Option<Decimal>,
+    /// Change in the last 24 hours.
+    pub change24h: Decimal,
+}
+
+/// Ticker of a spot pair (`tickers.*` on the spot stream).
+#[derive(PartialEq, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SpotTickerMsg {
+    /// Symbol name.
+    pub symbol: String,
+    /// Last price.
+    pub last_price: Decimal,
+    /// Highest price in the last 24 hours.
+    pub high_price24h: Decimal,
+    /// Lowest price in the last 24 hours.
+    pub low_price24h: Decimal,
+    /// Price 24 hours ago.
+    pub prev_price24h: Decimal,
+    /// Volume for 24h.
+    pub volume24h: Decimal,
+    /// Turnover for 24h.
+    pub turnover24h: Decimal,
+    /// Percentage change of the price relative to 24h ago.
+    pub price24h_pcnt: Decimal,
+    /// USD index price, used for the USD value of assets in the unified
+    /// account; `None` for pairs without one.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub usd_index_price: Option<Decimal>,
 }
 
 /// Changed ticker fields of a symbol; unchanged fields are `None`.
@@ -594,7 +783,7 @@ pub struct TickerDeltaMsg {
     #[serde(default, deserialize_with = "option_decimal")]
     pub ask1_size: Option<Decimal>,
     /// Delivery time, milliseconds (futures).
-    #[serde(default, deserialize_with = "option_number")]
+    #[serde(default, deserialize_with = "option_timestamp_or_datetime")]
     pub delivery_time: Option<Timestamp>,
     /// Basis rate (futures).
     #[serde(default, deserialize_with = "option_decimal")]
@@ -605,6 +794,24 @@ pub struct TickerDeltaMsg {
     /// Predicted delivery price (futures).
     #[serde(default, deserialize_with = "option_decimal")]
     pub predicted_delivery_price: Option<Decimal>,
+    /// Open interest size (single side).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub single_open_interest: Option<Decimal>,
+    /// Open interest value (single side).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub single_open_interest_value: Option<Decimal>,
+    /// Funding interval, hours (perpetuals).
+    #[serde(default, deserialize_with = "option_number")]
+    pub funding_interval_hour: Option<u32>,
+    /// Upper and lower limit of the funding rate (perpetuals).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub funding_cap: Option<Decimal>,
+    /// Annual basis rate (futures).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub basis_rate_year: Option<Decimal>,
+    /// Basis (futures).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub basis: Option<Decimal>,
 }
 
 crate::serde::internally_tagged! {
@@ -666,11 +873,19 @@ pub struct TradeSnapshotMsg {
     #[serde(rename = "iP", default, deserialize_with = "empty_string_as_none")]
     pub index_price: Option<String>,
     /// Mark implied volatility (options).
-    #[serde(rename = "mlv", default, deserialize_with = "empty_string_as_none")]
+    #[serde(
+        rename = "mIv",
+        alias = "mlv",
+        default,
+        deserialize_with = "empty_string_as_none"
+    )]
     pub mark_iv: Option<String>,
     /// Implied volatility of the trade (options).
     #[serde(rename = "iv", default, deserialize_with = "empty_string_as_none")]
     pub iv: Option<String>,
+    /// Cross sequence.
+    #[serde(default, deserialize_with = "option_number")]
+    pub seq: Option<u64>,
 }
 
 crate::serde::internally_tagged! {
@@ -861,7 +1076,8 @@ pub struct PublicMsg<T> {
 #[derive(PartialEq, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct PrivateMsg<T> {
-    /// Message ID
+    /// Message ID; empty for `execution.fast`, which has none.
+    #[serde(default)]
     pub id: String,
     /// Data created timestamp (ms)
     pub creation_time: Timestamp,
@@ -938,8 +1154,8 @@ pub struct OrderMsg {
     /// Closed profit and loss for each close position order. The figure is the same as "closedPnl" from Get Closed PnL
     pub closed_pnl: Decimal,
     /// Trading fee currency for Spot only. Please understand Spot trading fee currency here
-    #[serde(deserialize_with = "option_decimal")]
-    pub fee_currency: Option<Decimal>,
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub fee_currency: Option<String>,
     /// Time in force
     pub time_in_force: TimeInForce,
     /// Order type. Market,Limit. For TP/SL order, it means the order type after triggered
@@ -1015,6 +1231,16 @@ pub struct OrderMsg {
     /// Order updated timestamp (ms)
     #[serde(deserialize_with = "number")]
     pub updated_time: Timestamp,
+    /// Whether the order matched an RPI order as the counterparty.
+    #[serde(default)]
+    pub rpi_taker_access: Option<bool>,
+    /// Cumulative quantity matched against RPI orders as the counterparty.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub rpi_matched_qty: Option<Decimal>,
+    /// The parent order of an attached take-profit or stop-loss order
+    /// (futures and options).
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub parent_order_link_id: Option<String>,
 }
 
 /// A position update (`position` topic).
@@ -1328,49 +1554,26 @@ pub struct FastExecutionMsg {
     pub category: Category,
     /// Symbol name.
     pub symbol: String,
-    /// Execution id.
+    /// Execution ID.
     pub exec_id: String,
     /// Execution price.
     pub exec_price: Decimal,
-    /// Execution quantity.
+    /// Execution qty.
     pub exec_qty: Decimal,
-    /// Order side.
-    pub side: Side,
-    /// Order quantity.
-    pub order_qty: Decimal,
-    /// Order id.
+    /// Order ID.
     pub order_id: String,
-    /// Client order id (`orderLinkId`).
+    /// Whether the fill was a maker.
+    pub is_maker: bool,
+    /// User customized order ID; always empty for a maker fill.
     #[serde(default, deserialize_with = "empty_string_as_none")]
     pub order_link_id: Option<String>,
-    /// Whether the execution was a maker trade.
-    pub is_maker: bool,
-    /// Coin in which the fee is charged.
-    pub fee_currency: String,
-    /// Fee rate.
-    pub fee_rate: Decimal,
-    /// Fee charged for the execution.
-    pub exec_fee: Decimal,
-    /// Implied volatility of the trade (options).
-    #[serde(default, deserialize_with = "option_decimal")]
-    pub trade_iv: Option<Decimal>,
-    /// Mark implied volatility (options).
-    #[serde(default, deserialize_with = "option_decimal")]
-    pub mark_iv: Option<Decimal>,
-    /// Mark price.
-    pub mark_price: Decimal,
-    /// Index price.
-    #[serde(default, deserialize_with = "option_decimal")]
-    pub index_price: Option<Decimal>,
-    /// Underlying price (options).
-    #[serde(default, deserialize_with = "option_decimal")]
-    pub underlying_price: Option<Decimal>,
-    /// Block trade id.
-    #[serde(default, deserialize_with = "empty_string_as_none")]
-    pub block_trade_id: Option<String>,
-    /// Execution time, milliseconds.
+    /// Side.
+    pub side: Side,
+    /// Executed timestamp (ms).
     #[serde(deserialize_with = "number")]
     pub exec_time: Timestamp,
+    /// Cross sequence, shared with the position update of the same fill.
+    pub seq: i64,
 }
 
 /// A data point from the `greeks` private WS topic.
@@ -1481,6 +1684,12 @@ mod tests {
             cs: Some(195377749067),
             ts: 1718995014034,
             data: TickerDeltaMsg {
+                basis: None,
+                single_open_interest: None,
+                single_open_interest_value: None,
+                funding_interval_hour: None,
+                funding_cap: None,
+                basis_rate_year: None,
                 symbol: String::from("BTCUSDT"),
                 tick_direction: Some(TickDirection::PlusTick),
                 last_price: Some(dec!(63948.5)),
@@ -1552,10 +1761,17 @@ mod tests {
 		    "ts": 1740622194359
 		}"#;
         let ticker_snapshot = TickerMsg::Snapshot {
+            id: None,
             topic: Topic::Ticker(String::from("BTCUSDT")),
             cs: Some(337149693308),
             ts: 1740622194359,
-            data: TickerSnapshotMsg {
+            data: TickerSnapshot::Linear(TickerSnapshotMsg {
+                basis: None,
+                single_open_interest: None,
+                single_open_interest_value: None,
+                funding_interval_hour: None,
+                funding_cap: None,
+                basis_rate_year: None,
                 symbol: String::from("BTCUSDT"),
                 tick_direction: TickDirection::ZeroPlusTick,
                 last_price: dec!(84594.40),
@@ -1573,7 +1789,7 @@ mod tests {
                 open_interest_value: dec!(4475339827.50),
                 turnover24h: dec!(17166562011.6514),
                 volume24h: dec!(200176.9910),
-                funding_rate: dec!(-0.00016974),
+                funding_rate: Some(dec!(-0.00016974)),
                 next_funding_time: 1740643200000,
                 bid1_price: dec!(84594.30),
                 bid1_size: dec!(6.777),
@@ -1583,7 +1799,7 @@ mod tests {
                 basis_rate: None,
                 delivery_fee_rate: None,
                 predicted_delivery_price: None,
-            },
+            }),
         };
         let expected = IncomingMessage::Ticker(Box::new(ticker_snapshot));
 
@@ -1617,6 +1833,7 @@ mod tests {
             topic: Topic::Trade(String::from("BTCUSDT")),
             ts: 1741433245359,
             data: vec![TradeSnapshotMsg {
+                seq: None,
                 time: 1741433245357,
                 symbol: String::from("BTCUSDT"),
                 side: Side::Buy,
@@ -1860,6 +2077,9 @@ mod tests {
             id: String::from("5923240c6880ab-c59f-420b-9adb-3639adc9dd90"),
             creation_time: 1672364262474,
             data: vec![OrderMsg {
+                parent_order_link_id: None,
+                rpi_taker_access: None,
+                rpi_matched_qty: None,
                 category: Category::Option,
                 order_id: String::from("5cf98598-39a7-459e-97bf-76ca765ee020"),
                 order_link_id: None,
@@ -1927,6 +2147,9 @@ mod tests {
             id: String::from("108985347_ADAUSDT_140667095077548"),
             creation_time: 1766436947942,
             data: vec![OrderMsg {
+                parent_order_link_id: None,
+                rpi_taker_access: None,
+                rpi_matched_qty: None,
                 category: Category::Linear,
                 order_id: String::from("ae802ad5-af70-4957-ba72-86ad7fc9c24d"),
                 order_link_id: None,
@@ -1994,6 +2217,9 @@ mod tests {
             id: String::from("108985347_ADAUSDT_140667102632416"),
             creation_time: 1766600379878,
             data: vec![OrderMsg {
+                parent_order_link_id: None,
+                rpi_taker_access: None,
+                rpi_matched_qty: None,
                 category: Category::Linear,
                 order_id: String::from("f0468cbc-ed2f-4fd7-9620-998f3e9f387c"),
                 order_link_id: Some(String::from("BOT_LINK_ID-1")),
@@ -2713,8 +2939,8 @@ mod tests {
         assert_eq!(
             ignored,
             [
-                "Frame<TickerSnapshotMsg>: data.newField",
-                "Frame<TickerSnapshotMsg>: extra"
+                "TickerSnapshot: linear.newField",
+                "Frame<TickerSnapshot>: extra"
             ]
         );
 

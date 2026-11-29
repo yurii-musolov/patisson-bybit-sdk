@@ -1,0 +1,19 @@
+{
+    "retCode": 0,
+    "retMsg": "success",
+    "result": {
+        "spot": {
+            "status": "ACCOUNT_STATUS_NORMAL",
+            "assets": [
+                {
+                    "coin": "ETH",
+                    "frozen": "0",
+                    "free": "11.53485",
+                    "withdraw": ""
+                }
+            ]
+        }
+    },
+    "retExtInfo": {},
+    "time": 1672136539127
+}

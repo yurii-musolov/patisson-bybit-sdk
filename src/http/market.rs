@@ -263,8 +263,14 @@ pub struct LinearInverseTicker {
     /// Funding rate
     #[serde(default, deserialize_with = "option_decimal")]
     pub funding_rate: Option<Decimal>,
+    /// Funding interval, hours (perpetuals).
+    #[serde(default, deserialize_with = "option_number")]
+    pub funding_interval_hour: Option<u32>,
+    /// Upper and lower limit of the funding rate (perpetuals).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub funding_cap: Option<Decimal>,
     /// Next funding timestamp (ms)
-    #[serde(deserialize_with = "number")]
+    #[serde(default, deserialize_with = "crate::serde::timestamp_or_zero")]
     pub next_funding_time: Timestamp,
     /// Predicated delivery price. It has value when 30 min before delivery
     #[serde(default, deserialize_with = "option_decimal")]
@@ -275,11 +281,17 @@ pub struct LinearInverseTicker {
     /// Basis. Unique field for inverse futures & USDC futures
     #[serde(default, deserialize_with = "option_decimal")]
     pub basis: Option<Decimal>,
+    /// Annual basis rate (futures only; `None` for perpetuals).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub basis_rate_year: Option<Decimal>,
     /// Delivery fee rate. Unique field for inverse futures & USDC futures
     #[serde(default, deserialize_with = "option_decimal")]
     pub delivery_fee_rate: Option<Decimal>,
     /// Delivery date time (UTC+0). Unique field for inverse futures & USDC futures
-    #[serde(deserialize_with = "option_number")]
+    #[serde(
+        default,
+        deserialize_with = "crate::serde::option_timestamp_or_datetime"
+    )]
     pub delivery_time: Option<Timestamp>,
     /// Best bid price
     pub bid1_price: Decimal,
@@ -298,6 +310,12 @@ pub struct LinearInverseTicker {
     /// Enum: NotStarted, Finished, CallAuction, CallAuctionNoCancel, CrossMatching, ContinuousTrading.
     #[serde(default, deserialize_with = "empty_string_as_none")]
     pub cur_pre_listing_phase: Option<CurAuctionPhase>,
+    /// Open interest size (single side).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub single_open_interest: Option<Decimal>,
+    /// Open interest value (single side).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub single_open_interest_value: Option<Decimal>,
 }
 
 /// Part of the response of `/v5/market/tickers`.
@@ -568,6 +586,9 @@ pub struct InverseLinearSpotTrade {
     /// Whether the trade is RPI trade
     #[serde(rename = "isRPITrade")]
     pub is_rpi_trade: bool,
+    /// Cross sequence.
+    #[serde(default, deserialize_with = "option_number")]
+    pub seq: Option<u64>,
 }
 
 /// Part of the response of `/v5/account/transaction-log`.
@@ -1181,6 +1202,9 @@ pub struct OpenInterest {
 pub struct OpenInterestEntry {
     /// Open interest. The value is the sum of both sides. The unit of value, e.g., BTCUSD(inverse) is USD, BTCUSDT(linear) is BTC.
     pub open_interest: Decimal,
+    /// Open interest of one side, in the same unit as `open_interest`.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub single_open_interest: Option<Decimal>,
     /// The timestamp (ms).
     #[serde(deserialize_with = "number")]
     pub timestamp: Timestamp,
@@ -1302,6 +1326,10 @@ pub struct InsuranceEntry {
     pub balance: Decimal,
     /// USD value.
     pub value: Decimal,
+    /// Contracts sharing this insurance pool, comma separated (e.g.
+    /// `BTCUSDT,ETHUSDT`); one contract for an isolated pool.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub symbols: Option<String>,
 }
 
 // --- Risk Limit ---
@@ -1350,6 +1378,9 @@ pub struct RiskLimit {
     pub category: String,
     /// Items.
     pub list: Vec<RiskLimitEntry>,
+    /// Cursor of the next page; `None` on the last page.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub next_page_cursor: Option<String>,
 }
 
 /// Part of the response of `/v5/market/risk-limit`.
@@ -1371,6 +1402,9 @@ pub struct RiskLimitEntry {
     pub is_lowest_risk: bool,
     /// Allowed max leverage.
     pub max_leverage: Decimal,
+    /// Maintenance margin deduction when the risk limit tier changes.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub mm_deduction: Option<Decimal>,
 }
 
 // --- Delivery Price ---

@@ -1,0 +1,12 @@
+{
+    "retCode": 0,
+    "retMsg": "success",
+    "result": {
+        "list": [
+            "BTC",
+            "ETH"
+        ]
+    },
+    "retExtInfo": {},
+    "time": 1672144322954
+}

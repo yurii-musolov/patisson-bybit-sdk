@@ -1,0 +1,10 @@
+{
+    "retCode": 0,
+    "retMsg": "success",
+    "result": {
+        "rows": [],
+        "nextPageCursor": ""
+    },
+    "retExtInfo": {},
+    "time": 1672192441742
+}

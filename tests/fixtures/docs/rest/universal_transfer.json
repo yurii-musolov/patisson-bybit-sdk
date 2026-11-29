@@ -1,0 +1,10 @@
+{
+    "retCode": 0,
+    "retMsg": "success",
+    "result": {
+        "transferId": "be7a2462-1138-4e27-80b1-62653f24925e",
+        "status": "SUCCESS"
+    },
+    "retExtInfo": {},
+    "time": 1672189450195
+}

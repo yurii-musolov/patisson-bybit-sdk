@@ -331,6 +331,12 @@ pub struct UniversalTransferEntry {
     pub timestamp: Timestamp,
     /// Transfer status.
     pub status: TransferStatus,
+    /// Deduction request ID (internal); matches `id` in the transaction log.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub withdraw_req_id: Option<String>,
+    /// Credit request ID (internal); matches `id` in the transaction log.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub deposit_req_id: Option<String>,
 }
 
 // --- Get Transferable Coin ---
@@ -568,8 +574,9 @@ pub struct SpotAsset {
     pub frozen: Decimal,
     /// Available balance
     pub free: Decimal,
-    /// Amount currently being withdrawn
-    pub withdraw: Decimal,
+    /// Amount currently being withdrawn; `None` when Bybit sends `""`.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub withdraw: Option<Decimal>,
 }
 
 // ════════════════════════════════════════ Deposit ════════════════════════════════════════
@@ -675,7 +682,7 @@ pub struct GetDepositRecordsParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     /// Not queryable for records before 2024-01-01
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "txID", skip_serializing_if = "Option::is_none")]
     pub tx_id: Option<String>,
     /// Coin, uppercase only.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -762,7 +769,7 @@ pub struct GetSubDepositRecordsParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     /// Transaction id (hash) on the chain.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "txID", skip_serializing_if = "Option::is_none")]
     pub tx_id: Option<String>,
     /// Coin, uppercase only.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -858,8 +865,11 @@ pub struct DepositRecord {
     /// Amount.
     pub amount: Decimal,
     /// Transaction id (hash) on the chain.
-    #[serde(default, deserialize_with = "empty_string_as_none")]
+    #[serde(rename = "txID", default, deserialize_with = "empty_string_as_none")]
     pub tx_id: Option<String>,
+    /// Request ID.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub request_id: Option<String>,
     /// Deposit status.
     pub status: DepositStatus,
     /// Deposit target address.
@@ -868,7 +878,8 @@ pub struct DepositRecord {
     #[serde(default, deserialize_with = "empty_string_as_none")]
     pub tag: Option<String>,
     /// Deposit fee.
-    pub deposit_fee: Decimal,
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub deposit_fee: Option<Decimal>,
     /// Deposit's success time.
     #[serde(deserialize_with = "option_number")]
     pub success_at: Option<Timestamp>,
@@ -880,7 +891,9 @@ pub struct DepositRecord {
     pub block_hash: String,
     /// Daily deposit ceiling. "-1" means unlimited
     pub batch_release_limit: String,
-    /// 0: normal, 10: limit reached, 20: flagged by AML, 50: blocked
+    /// 0: normal, 10: limit reached, 20: flagged by AML, 50: blocked. Sent
+    /// as a string (`"0"`); a number is accepted too.
+    #[serde(deserialize_with = "number")]
     pub deposit_type: i64,
     /// From address of deposit, only shown when the deposit comes from on-chain and from address is unique, otherwise gives "".
     #[serde(default, deserialize_with = "empty_string_as_none")]
@@ -966,8 +979,30 @@ impl GetSubDepositAddressParams {
 pub struct DepositAddress {
     /// Coin.
     pub coin: String,
-    /// Deposit addresses by chain.
+    /// Deposit addresses by chain. The sub-account endpoint returns a single
+    /// object instead of an array; it becomes a list of one.
+    #[serde(deserialize_with = "one_or_many_chains")]
     pub chains: Vec<DepositChain>,
+}
+
+/// `chains` of a deposit address: an array, or one object.
+enum DepositChains {
+    One(DepositChain),
+    Many(Vec<DepositChain>),
+}
+crate::serde::untagged!(DepositChains {
+    One(DepositChain),
+    Many(Vec<DepositChain>),
+});
+
+fn one_or_many_chains<'de, D>(deserializer: D) -> Result<Vec<DepositChain>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(match DepositChains::deserialize(deserializer)? {
+        DepositChains::One(chain) => vec![chain],
+        DepositChains::Many(chains) => chains,
+    })
 }
 
 /// Part of the response of `/v5/asset/deposit/query-address`.
@@ -1003,7 +1038,7 @@ pub struct GetWithdrawalRecordsParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub withdraw_id: Option<String>,
     /// Transaction id (hash) on the chain.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "txID", skip_serializing_if = "Option::is_none")]
     pub tx_id: Option<String>,
     /// Coin, uppercase only.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1104,7 +1139,7 @@ pub struct WithdrawRecords {
 #[serde(rename_all = "camelCase")]
 pub struct WithdrawRecord {
     /// Empty if the withdrawal failed or was cancelled
-    #[serde(default, deserialize_with = "empty_string_as_none")]
+    #[serde(rename = "txID", default, deserialize_with = "empty_string_as_none")]
     pub tx_id: Option<String>,
     /// Coin.
     pub coin: String,
@@ -1114,6 +1149,9 @@ pub struct WithdrawRecord {
     pub amount: Decimal,
     /// Withdraw fee.
     pub withdraw_fee: Decimal,
+    /// Not in the parameter table of the docs; the example sends `""`.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub fee: Option<String>,
     /// Withdraw status.
     pub status: WithdrawStatus,
     /// Destination address. For internal transfers, this is the receiving Bybit UID
@@ -1593,7 +1631,8 @@ pub struct DeliveryRecord {
     /// Executed size.
     pub position: Decimal,
     /// Avg entry price.
-    pub entry_price: Decimal,
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub entry_price: Option<Decimal>,
     /// Delivery price.
     pub delivery_price: Decimal,
     /// Options only
@@ -1741,6 +1780,23 @@ pub struct CoinGreeks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transaction_id_filter_is_sent_as_tx_id_in_caps() {
+        use crate::serde::serialize_query;
+
+        let mut params = GetDepositRecordsParams::new();
+        params.tx_id = Some("abc".into());
+        assert_eq!(serialize_query(&params).unwrap(), "txID=abc");
+
+        let mut params = GetSubDepositRecordsParams::new("1");
+        params.tx_id = Some("abc".into());
+        assert!(serialize_query(&params).unwrap().contains("txID=abc"));
+
+        let mut params = GetWithdrawalRecordsParams::new();
+        params.tx_id = Some("abc".into());
+        assert_eq!(serialize_query(&params).unwrap(), "txID=abc");
+    }
 
     #[test]
     fn coin_chain_with_empty_limits() {

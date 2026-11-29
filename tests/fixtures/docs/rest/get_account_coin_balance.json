@@ -1,0 +1,20 @@
+{
+    "retCode": 0,
+    "retMsg": "success",
+    "result": {
+        "accountType": "UNIFIED",
+        "bizType": 1,
+        "accountId": "1631385",
+        "memberId": "1631373",
+        "balance": {
+            "coin": "USDT",
+            "walletBalance": "11999",
+            "transferBalance": "11999",
+            "bonus": "0",
+            "transferSafeAmount": "",
+            "ltvTransferSafeAmount": "7602.4861"
+        }
+    },
+    "retExtInfo": {},
+    "time": 1690254521256
+}

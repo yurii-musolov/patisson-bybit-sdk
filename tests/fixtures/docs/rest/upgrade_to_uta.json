@@ -1,0 +1,17 @@
+{
+    "retCode": 0,
+    "retMsg": "",
+    "result": {
+        "unifiedUpdateStatus": "FAIL",
+        "unifiedUpdateMsg": {
+            "msg": [
+                "Update account failed. You have outstanding liabilities in your Spot account.",
+                "Update account failed. Please close the usdc perpetual positions in USDC Account.",
+                "unable to upgrade, please cancel the usdt perpetual open orders in USDT account.",
+                "unable to upgrade, please close the usdt perpetual positions in USDT account."
+            ]
+    }
+},
+    "retExtInfo": {},
+    "time": 1672125124195
+}

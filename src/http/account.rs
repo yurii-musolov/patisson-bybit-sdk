@@ -386,7 +386,8 @@ pub struct TransactionLog {
     /// Funding fee
     /// Positive fee value means receive funding; negative fee value means pay funding. This is opposite to the execFee from Get Trade History.
     /// For USDC Perp, as funding settlement and session settlement occur at the same time, they are represented in a single record at settlement. Please refer to funding to understand funding fee, and cashFlow to understand 8-hour P&L.
-    pub funding: Decimal,
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub funding: Option<Decimal>,
     /// Trading fee
     /// Positive fee value means expense
     /// Negative fee value means rebates
@@ -401,8 +402,9 @@ pub struct TransactionLog {
     /// When type=TRADE, then it is trading fee rate
     /// When type=SETTLEMENT, it means funding fee rate. For side=Buy, feeRate=market fee rate; For side=Sell, feeRate= - market fee rate
     pub fee_rate: Decimal,
-    /// The change of bonus
-    pub bonus_change: Decimal,
+    /// The change of bonus; `None` when Bybit sends `""`.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub bonus_change: Option<Decimal>,
     /// Trade ID
     pub trade_id: String,
     /// Order ID
@@ -413,6 +415,9 @@ pub struct TransactionLog {
     /// Trading fee rate information. Currently, this data is returned only for spot orders placed on the Indonesian site or spot fiat currency orders placed on the EU site. In other cases, an empty string is returned. Enum: feeType, subFeeType
     #[serde(default)]
     pub extra_fees: Option<serde_json::Value>,
+    /// Display type of the entry, as shown in the UI.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub display_type: Option<String>,
 }
 
 // --- Fee Rate ---
@@ -466,6 +471,9 @@ pub struct FeeRateEntry {
     pub taker_fee_rate: Decimal,
     /// Maker fee rate.
     pub maker_fee_rate: Decimal,
+    /// Maker fee rate of RPI orders.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub rpi_maker_fee_rate: Option<Decimal>,
 }
 
 // --- Set Margin Mode ---

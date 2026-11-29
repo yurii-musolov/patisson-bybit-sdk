@@ -24,7 +24,8 @@ pub struct APIKeyInformation {
     #[serde(rename = "type")]
     pub key_type: i64,
     /// The remaining valid days of api key. Only for those api key with no IP bound or the password has been changed
-    pub deadline_day: u64,
+    /// Negative once the key has expired.
+    pub deadline_day: i64,
     /// The expiry day of the api key. Only for those api key with no IP bound or the password has been changed
     pub expired_at: String,
     /// The create day of the api key
@@ -54,6 +55,18 @@ pub struct APIKeyInformation {
     pub kyc_level: String,
     /// Personal account kyc region
     pub kyc_region: String,
+    /// Whether the api key has FIX API permission.
+    #[serde(default)]
+    pub is_fix_api: Option<bool>,
+    /// `userID` as a string. Not in the parameter table of the docs.
+    #[serde(rename = "userIDInt64", default)]
+    pub user_id_int64: Option<String>,
+    /// `inviterID` as a string. Not in the parameter table of the docs.
+    #[serde(rename = "inviterIDInt64", default)]
+    pub inviter_id_int64: Option<String>,
+    /// `affiliateID` as a string. Not in the parameter table of the docs.
+    #[serde(rename = "affiliateIDInt64", default)]
+    pub affiliate_id_int64: Option<String>,
 }
 
 /// Part of the response of `/v5/user/query-api`.
@@ -76,6 +89,27 @@ pub struct APIKeyPermissions {
     /// Permission of earn product Earn
     #[serde(default)]
     pub earn: Vec<String>,
+    /// P2P permission: `FiatP2POrder`, `Advertising`.
+    #[serde(default, rename = "FiatP2P")]
+    pub fiat_p2p: Vec<String>,
+    /// Bybit Pay permission: `FaitPayOrder`.
+    #[serde(default)]
+    pub fiat_bit_pay: Vec<String>,
+    /// Fiat convert permission: `FiatConvertBrokerOrder`.
+    #[serde(default)]
+    pub fiat_convert_broker: Vec<String>,
+    /// Bybit card permission: `BitCard`.
+    #[serde(default)]
+    pub bit_card: Vec<String>,
+    /// Community post permission: `ByXPost`.
+    #[serde(default, rename = "ByXPost")]
+    pub by_x_post: Vec<String>,
+    /// Fiat global pay permission. Not in the parameter table of the docs.
+    #[serde(default)]
+    pub fiat_global_pay: Vec<String>,
+    /// Compliance permission: `ComplianceAppeal`.
+    #[serde(default)]
+    pub compliance: Vec<String>,
     /// Permission of blocktrade. Not applicable to subaccount, always []
     pub block_trade: Vec<String>,
     /// Permission of Affiliate. Only affiliate can have this permission, otherwise always []

@@ -638,8 +638,9 @@ pub enum TransferStatus {
     FAILED,
 }
 
-/// Status of a deposit (`depositStatus`).
-#[derive(Serialize, Deserialize, Debug, PartialEq, Clone, Copy)]
+/// Status of a deposit (`depositStatus`). Bybit sends it as a number
+/// (`3`); a numeric string (`"3"`) is accepted too.
+#[derive(Serialize, Debug, PartialEq, Clone, Copy)]
 pub enum DepositStatus {
     /// Unknown.
     #[serde(rename = "0")]
@@ -662,6 +663,26 @@ pub enum DepositStatus {
     /// Credited to the funding pool.
     #[serde(rename = "10012")]
     CreditedToFundingPoolSuccessfully,
+}
+
+impl<'de> Deserialize<'de> for DepositStatus {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let code = crate::serde::int_or_string(deserializer)?;
+        Ok(match code.as_str() {
+            "0" => Self::Unknown,
+            "1" => Self::ToBeConfirmed,
+            "2" => Self::Processing,
+            "3" => Self::Success,
+            "4" => Self::DepositFailed,
+            "10011" => Self::PendingToBeCreditedToFundingPool,
+            "10012" => Self::CreditedToFundingPoolSuccessfully,
+            other => {
+                return Err(serde::de::Error::custom(format!(
+                    "unknown deposit status: {other}"
+                )));
+            }
+        })
+    }
 }
 
 /// Status of a withdrawal (`withdrawStatus`).

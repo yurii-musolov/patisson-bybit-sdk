@@ -6,8 +6,8 @@ use serde_aux::prelude::{
 };
 
 use crate::{
-    AdlRankIndicator, ExecType, OrderType, PositionIdx, PositionMode, PositionStatus, Side,
-    Timestamp, TpslMode, TradeMode, TriggerBy,
+    AdlRankIndicator, CreateType, ExecType, OrderType, PositionIdx, PositionMode, PositionStatus,
+    Side, Timestamp, TpslMode, TradeMode, TriggerBy,
     enums::{Category, StopOrderType},
     serde::{decimal_or_zero, empty_string_as_none, int_to_bool, timestamp_or_zero},
     ws::PositionMsg,
@@ -774,6 +774,12 @@ pub struct ClosedPnl {
     /// The updated time (ms).
     #[serde(deserialize_with = "number")]
     pub updated_time: Timestamp,
+    /// Open position trading fee.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub open_fee: Option<Decimal>,
+    /// Close position trading fee.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub close_fee: Option<Decimal>,
 }
 
 // ── Execution List ────────────────────────────────────────────────────────────
@@ -933,12 +939,29 @@ pub struct ExecutionEntry {
     /// Paradigm block trade ID.
     #[serde(default, deserialize_with = "empty_string_as_none")]
     pub block_trade_id: Option<String>,
-    /// Closed position size.
-    pub closed_size: Decimal,
+    /// Closed position size; `None` when Bybit sends `""` (e.g. spot).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub closed_size: Option<Decimal>,
     /// Cross sequence, used to associate each fill and each position update The seq will be the same when conclude multiple transactions at the same time Different symbols may have the same seq, please use seq + symbol to check unique.
     pub seq: i64,
     /// Is maker order. true: maker, false: taker.
     pub is_maker: bool,
+    /// The remaining qty not executed.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub leaves_qty: Option<Decimal>,
+    /// Trading fee currency.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub fee_currency: Option<String>,
+    /// Extra trading fee information (Indian KYC users, Indonesian site spot
+    /// orders, EU site spot fiat orders); `None` otherwise.
+    #[serde(default, deserialize_with = "crate::serde::empty_string_or_vec")]
+    pub extra_fees: Option<Vec<crate::ws::ExtraFee>>,
+    /// Order create type; not sent for spot.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub create_type: Option<CreateType>,
+    /// Spot leg transaction fee (`execType` = `FutureSpread` only).
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub exec_fee_v2: Option<Decimal>,
 }
 
 #[cfg(test)]

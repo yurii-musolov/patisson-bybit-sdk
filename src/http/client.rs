@@ -980,6 +980,10 @@ impl Client {
 
     /// Switch Cross/Isolated Margin.
     /// Switch the margin mode for a symbol between cross and isolated.
+    #[deprecated(
+        since = "0.4.0",
+        note = "listed under Abandoned Endpoints in the Bybit docs and not supported on UTA 2.0; use `set_margin_mode`"
+    )]
     #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn switch_cross_isolated_margin(
         &self,
@@ -1043,6 +1047,10 @@ impl Client {
 
     /// Set Risk Limit.
     /// Set the risk limit for a position. The response includes the new risk limit and its value.
+    #[deprecated(
+        since = "0.4.0",
+        note = "listed under Abandoned Endpoints in the Bybit docs: risk limits are adjusted automatically since 2024-03-12, so the call has no effect"
+    )]
     #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn set_risk_limit(
         &self,
@@ -1472,6 +1480,10 @@ impl Client {
     /// Deprecated by Bybit: all sub UIDs are now automatically enabled for universal transfer,
     /// so this call is no longer necessary. Kept for completeness. Requires the master UID's
     /// API key.
+    #[deprecated(
+        since = "0.4.0",
+        note = "listed under Abandoned Endpoints in the Bybit docs: all sub UIDs are enabled for universal transfer automatically"
+    )]
     #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn save_transfer_sub_member(
         &self,
@@ -1548,6 +1560,10 @@ impl Client {
     /// Query for the balance of the Spot account.
     ///
     /// Requires authentication.
+    #[deprecated(
+        since = "0.4.0",
+        note = "listed under Abandoned Endpoints in the Bybit docs (classic accounts only); use `get_account_coin_balance`"
+    )]
     #[tracing::instrument(level = "debug", skip_all, err(level = "debug"))]
     pub async fn get_asset_info(
         &self,
