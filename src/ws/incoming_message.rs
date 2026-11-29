@@ -119,6 +119,8 @@ impl<T> PrivateFrame<T> {
 /// [`Frame`] of the order book stream, which also carries `cts`.
 #[derive(Deserialize)]
 struct BookFrame {
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    id: Option<String>,
     topic: Topic,
     /// `snapshot`/`delta`, already read from the [`Envelope`].
     #[serde(default, rename = "type")]
@@ -202,11 +204,12 @@ impl IncomingMessage {
                 _ => deserialize_json(json).map(Self::KLine),
             },
             "orderbook" => {
-                let book = |f: BookFrame| (f.topic, f.ts, f.data, f.cts);
+                let book = |f: BookFrame| (f.id, f.topic, f.ts, f.data, f.cts);
                 match envelope.kind.as_deref() {
                     Some("snapshot") => deserialize_json::<BookFrame>(json).map(book).map(
-                        |(topic, ts, data, cts)| {
+                        |(id, topic, ts, data, cts)| {
                             Self::Orderbook(OrderbookMsg::Snapshot {
+                                id,
                                 topic,
                                 ts,
                                 data,
@@ -215,8 +218,9 @@ impl IncomingMessage {
                         },
                     ),
                     Some("delta") => deserialize_json::<BookFrame>(json).map(book).map(
-                        |(topic, ts, data, cts)| {
+                        |(id, topic, ts, data, cts)| {
                             Self::Orderbook(OrderbookMsg::Delta {
+                                id,
                                 topic,
                                 ts,
                                 data,
@@ -854,9 +858,9 @@ pub struct TradeSnapshotMsg {
     /// Trade price.
     #[serde(rename = "p")]
     pub price: Decimal,
-    /// Direction of the last price change.
-    #[serde(rename = "L")]
-    pub tick_direction: TickDirection,
+    /// Direction of the last price change; perpetuals and futures only.
+    #[serde(rename = "L", default)]
+    pub tick_direction: Option<TickDirection>,
     /// Trade id.
     #[serde(rename = "i")]
     pub trade_id: String,
@@ -943,6 +947,9 @@ crate::serde::internally_tagged! {
         /// Full order book; replace the local book.
         #[serde(rename = "snapshot")]
         Snapshot {
+            /// Message ID (option stream).
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            id: Option<String>,
             /// Topic of the message.
             topic: Topic,
             /// Time the system generated the data, milliseconds.
@@ -955,6 +962,9 @@ crate::serde::internally_tagged! {
         /// Changed levels; size 0 removes a level.
         #[serde(rename = "delta")]
         Delta {
+            /// Message ID (option stream).
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            id: Option<String>,
             /// Topic of the message.
             topic: Topic,
             /// Time the system generated the data, milliseconds.
@@ -1843,7 +1853,7 @@ mod tests {
                 side: Side::Buy,
                 size: dec!(0.007),
                 price: dec!(85821.00),
-                tick_direction: TickDirection::PlusTick,
+                tick_direction: Some(TickDirection::PlusTick),
                 trade_id: String::from("485eaa70-df6e-5260-bbef-4f7324e3c5d9"),
                 block_trade: false,
                 rpi_trade: None,
@@ -1882,6 +1892,7 @@ mod tests {
             "cts":1672304484976
         }"#;
         let expected = IncomingMessage::Orderbook(OrderbookMsg::Snapshot {
+            id: None,
             topic: Topic::Orderbook {
                 symbol: String::from("BTCUSDT"),
                 depth: DepthLevel::Level50,
@@ -1944,6 +1955,7 @@ mod tests {
             "cts":1687940967464
         }"#;
         let expected = IncomingMessage::Orderbook(OrderbookMsg::Delta {
+            id: None,
             topic: Topic::Orderbook {
                 symbol: String::from("BTCUSDT"),
                 depth: DepthLevel::Level50,
@@ -2971,6 +2983,32 @@ mod tests {
         let dcp = r#"{"topic":"dcp.future","id":"1","creationTime":1,"data":{"product":"DERIVATIVES","dcpStatus":"ON","timeWindow":10,"updatedAt":"1"}}"#;
         let derived: IncomingMessage = strict(|| deserialize_json(dcp).unwrap());
         assert_eq!(IncomingMessage::from_json(dcp).unwrap(), derived);
+    }
+
+    #[test]
+    fn spot_and_option_trades_have_no_tick_direction() {
+        // Shapes seen on the mainnet spot and option streams (2026-11-29).
+        let spot = r#"{"topic":"publicTrade.BTCUSDT","ts":1795981571702,"type":"snapshot","data":[{"i":"2290000001285974550","T":1795981571700,"p":"60411","v":"0.009","S":"Buy","s":"BTCUSDT","BT":false,"RPI":false,"seq":119242583000}]}"#;
+        let IncomingMessage::Trade(TradeMsg::Snapshot { data, .. }) = parse(spot) else {
+            panic!("not a trade");
+        };
+        assert_eq!(data[0].tick_direction, None);
+
+        let option = r#"{"id":"publicTrade.BTC-82592568224-1795981619135","topic":"publicTrade.BTC","ts":1795981619135,"type":"snapshot","data":[{"T":1795981619071,"s":"BTC-1DEC26-61250-P-USDT","S":"Buy","v":"0.01","p":"1255","i":"e3ff5aa0-887e-5","BT":false,"RPI":false,"mP":"1250","iP":"60400","mIv":"0.45","iv":"0.46","seq":1}]}"#;
+        let IncomingMessage::Trade(TradeMsg::Snapshot { id, data, .. }) = parse(option) else {
+            panic!("not a trade");
+        };
+        assert!(id.is_some());
+        assert_eq!(data[0].mark_iv.as_deref(), Some("0.45"));
+    }
+
+    #[test]
+    fn option_orderbook_carries_a_message_id() {
+        let json = r#"{"id":"orderbook.25.BTC-24SEP27-10000-P-USDT-82592404102-1795981595530","topic":"orderbook.25.BTC-24SEP27-10000-P-USDT","ts":1795981595530,"type":"snapshot","data":{"s":"BTC-24SEP27-10000-P-USDT","b":[["95","0.02"]],"a":[["145","0.01"]],"u":1,"seq":2},"cts":1795981595000}"#;
+        let IncomingMessage::Orderbook(OrderbookMsg::Snapshot { id, .. }) = parse(json) else {
+            panic!("not an order book snapshot");
+        };
+        assert!(id.is_some());
     }
 
     #[test]
