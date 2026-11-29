@@ -39,7 +39,7 @@ use crate::{
         UpgradeToUtaResult, WalletBalance, WithdrawRecords, WithdrawRequest, WithdrawResult,
         WithdrawableAmountResult,
     },
-    serde::{deserialize_json, serialize_json, serialize_query},
+    serde::{deserialize_json, peek_json, serialize_json, serialize_query},
     url::*,
 };
 use reqwest::{
@@ -2200,7 +2200,7 @@ fn parse_response<T>(status: StatusCode, headers: Headers, body: &str) -> Result
 where
     T: serde::de::DeserializeOwned,
 {
-    let envelope = deserialize_json::<APIErrorResponse>(body);
+    let envelope = peek_json::<APIErrorResponse>(body);
 
     if !status.is_success() {
         return Err(match envelope {

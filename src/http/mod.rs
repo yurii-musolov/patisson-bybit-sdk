@@ -33,7 +33,7 @@ mod tests {
         PositionIdx, PositionStatus, RejectReason, Side, SmpType, SpotHedgingStatus, TimeInForce,
         TpslMode, TriggerBy, TriggerDirection, UnifiedMarginStatus,
         enums::{Category, StopOrderType},
-        serde::{Unique, deserialize_json},
+        serde::{Unique, deserialize_json, strict},
     };
 
     use super::*;
@@ -118,7 +118,7 @@ mod tests {
             ret_ext_info: Some(RetExtInfo::default()),
         };
 
-        let message = deserialize_json(json).unwrap();
+        let message = strict(|| deserialize_json(json).unwrap());
 
         assert_eq!(expected, message);
     }
@@ -200,7 +200,7 @@ mod tests {
             ret_ext_info: Some(RetExtInfo::default()),
         };
 
-        let message = deserialize_json(json).unwrap();
+        let message = strict(|| deserialize_json(json).unwrap());
 
         assert_eq!(expected, message);
     }
@@ -247,7 +247,7 @@ mod tests {
             ret_ext_info: Some(RetExtInfo::default()),
         };
 
-        let message = deserialize_json(json).unwrap();
+        let message = strict(|| deserialize_json(json).unwrap());
 
         assert_eq!(expected, message);
     }
@@ -308,7 +308,7 @@ mod tests {
             ret_ext_info: Some(RetExtInfo::default()),
         };
 
-        let message = deserialize_json(json).unwrap();
+        let message = strict(|| deserialize_json(json).unwrap());
 
         assert_eq!(expected, message);
     }
@@ -430,7 +430,7 @@ mod tests {
             ret_ext_info: Some(RetExtInfo::default()),
         };
 
-        let message = deserialize_json(json).unwrap();
+        let message = strict(|| deserialize_json(json).unwrap());
 
         assert_eq!(expected, message);
     }
@@ -554,7 +554,7 @@ mod tests {
             ret_ext_info: Some(RetExtInfo::default()),
         };
 
-        let message = deserialize_json(json).unwrap();
+        let message = strict(|| deserialize_json(json).unwrap());
 
         assert_eq!(expected, message);
     }
@@ -661,7 +661,7 @@ mod tests {
             ret_ext_info: Some(RetExtInfo::default()),
         };
 
-        let message: Resp<CursorPagination<Position>> = deserialize_json(json).unwrap();
+        let message: Resp<CursorPagination<Position>> = strict(|| deserialize_json(json).unwrap());
 
         assert_eq!(message, expected);
     }
@@ -764,7 +764,7 @@ mod tests {
             ret_ext_info: Some(RetExtInfo::default()),
         };
 
-        let message = deserialize_json(json).unwrap();
+        let message = strict(|| deserialize_json(json).unwrap());
 
         assert_eq!(expected, message);
     }
@@ -867,7 +867,7 @@ mod tests {
             ret_ext_info: Some(RetExtInfo::default()),
         };
 
-        let message = deserialize_json(json).unwrap();
+        let message = strict(|| deserialize_json(json).unwrap());
 
         assert_eq!(expected, message);
     }
@@ -902,7 +902,7 @@ mod tests {
             ret_ext_info: None,
         };
 
-        let message = deserialize_json(json).unwrap();
+        let message = strict(|| deserialize_json(json).unwrap());
 
         assert_eq!(expected, message);
     }
@@ -962,7 +962,7 @@ mod tests {
             "time": 1697684980172
         }"#;
 
-        let response: Resp<CursorPagination<Position>> = deserialize_json(json).unwrap();
+        let response: Resp<CursorPagination<Position>> = strict(|| deserialize_json(json).unwrap());
 
         let position = &response.result.list[0];
         assert_eq!(position.break_even_price, Some(rust_decimal::dec!(26500.5)));
@@ -975,7 +975,7 @@ mod tests {
         // A symbol without a position: Bybit sends most fields as "".
         let json = r#"{"retCode":0,"retMsg":"OK","result":{"nextPageCursor":"","category":"inverse","list":[{"symbol":"BTCUSD","leverage":"10","autoAddMargin":0,"avgPrice":"","liqPrice":"","riskLimitValue":"150","takeProfit":"","positionValue":"","tpslMode":"","isReduceOnly":false,"riskId":1,"trailingStop":"","unrealisedPnl":"","markPrice":"","adlRankIndicator":0,"cumRealisedPnl":"","positionMM":"","createdTime":"","positionIdx":0,"positionIM":"","seq":-1,"updatedTime":"","side":"","bustPrice":"","positionBalance":"","leverageSysUpdatedTime":"","curRealisedPnl":"","size":"0","positionStatus":"","mmrSysUpdatedTime":"","stopLoss":"","tradeMode":0,"sessionAvgPrice":""}]},"retExtInfo":{},"time":1791225338294}"#;
 
-        let response: Resp<CursorPagination<Position>> = deserialize_json(json).unwrap();
+        let response: Resp<CursorPagination<Position>> = strict(|| deserialize_json(json).unwrap());
 
         let position = &response.result.list[0];
         assert!(position.size.is_zero());

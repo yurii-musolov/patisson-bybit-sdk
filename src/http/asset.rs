@@ -1751,7 +1751,8 @@ mod tests {
             "withdrawPercentageFee":"","contractAddress":"","safeConfirmNumber":"","withdrawMax":""
         }]}]}"#;
 
-        let result: CoinInfoResult = serde_json::from_str(json).unwrap();
+        let result: CoinInfoResult =
+            crate::serde::strict(|| crate::serde::deserialize_json(json).unwrap());
 
         let chain = &result.rows[0].chains[0];
         assert_eq!(chain.deposit_min, None);
@@ -1765,7 +1766,8 @@ mod tests {
             "chainType":"ERC20","blockConfirmNumber":1,"minDepositAmount":"0.01"}],
             "nextPageCursor":""}"#;
 
-        let result: DepositAllowedCoinInfoResult = serde_json::from_str(json).unwrap();
+        let result: DepositAllowedCoinInfoResult =
+            crate::serde::strict(|| crate::serde::deserialize_json(json).unwrap());
 
         assert_eq!(result.config_list[0].block_confirm_number, 1);
     }

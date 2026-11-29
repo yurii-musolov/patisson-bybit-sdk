@@ -60,42 +60,44 @@ impl GetKLinesParams {
     }
 }
 
-/// Result of `GET /v5/market/kline` ([`Client::get_kline`](crate::http::Client::get_kline)).
-#[derive(Debug, Deserialize, PartialEq)]
-#[serde(tag = "category")]
-pub enum KLine {
-    /// Inverse contracts.
-    #[serde(rename = "inverse")]
-    Inverse {
-        /// Symbol name.
-        symbol: String,
-        /// An string array of individual candle Sort in reverse by startTime.
-        list: Vec<KLineRow>,
-    },
-    /// Linear (USDT/USDC) contracts.
-    #[serde(rename = "linear")]
-    Linear {
-        /// Symbol name.
-        symbol: String,
-        /// An string array of individual candle Sort in reverse by startTime.
-        list: Vec<KLineRow>,
-    },
-    /// Options.
-    #[serde(rename = "option")]
-    Option {
-        /// Symbol name.
-        symbol: String,
-        /// An string array of individual candle Sort in reverse by startTime.
-        list: Vec<KLineRow>,
-    },
-    /// Spot.
-    #[serde(rename = "spot")]
-    Spot {
-        /// Symbol name.
-        symbol: String,
-        /// An string array of individual candle Sort in reverse by startTime.
-        list: Vec<KLineRow>,
-    },
+crate::serde::internally_tagged! {
+    tag = "category", remote = "KLine";
+    /// Result of `GET /v5/market/kline` ([`Client::get_kline`](crate::http::Client::get_kline)).
+    #[derive(Debug, PartialEq)]
+    pub enum KLine {
+        /// Inverse contracts.
+        #[serde(rename = "inverse")]
+        Inverse {
+            /// Symbol name.
+            symbol: String,
+            /// An string array of individual candle Sort in reverse by startTime.
+            list: Vec<KLineRow>,
+        },
+        /// Linear (USDT/USDC) contracts.
+        #[serde(rename = "linear")]
+        Linear {
+            /// Symbol name.
+            symbol: String,
+            /// An string array of individual candle Sort in reverse by startTime.
+            list: Vec<KLineRow>,
+        },
+        /// Options.
+        #[serde(rename = "option")]
+        Option {
+            /// Symbol name.
+            symbol: String,
+            /// An string array of individual candle Sort in reverse by startTime.
+            list: Vec<KLineRow>,
+        },
+        /// Spot.
+        #[serde(rename = "spot")]
+        Spot {
+            /// Symbol name.
+            symbol: String,
+            /// An string array of individual candle Sort in reverse by startTime.
+            list: Vec<KLineRow>,
+        },
+    }
 }
 
 /// Result of the mark, index and premium index price kline endpoints: rows
@@ -196,34 +198,36 @@ impl GetTickersParams {
     }
 }
 
-/// Result of `GET /v5/market/tickers` ([`Client::get_tickers`](crate::http::Client::get_tickers)).
-#[derive(Debug, Deserialize, PartialEq)]
-#[serde(tag = "category")]
-pub enum Ticker {
-    /// Inverse contracts.
-    #[serde(rename = "inverse")]
-    Inverse {
-        /// Items.
-        list: Vec<LinearInverseTicker>,
-    },
-    /// Linear (USDT/USDC) contracts.
-    #[serde(rename = "linear")]
-    Linear {
-        /// Items.
-        list: Vec<LinearInverseTicker>,
-    },
-    /// Options.
-    #[serde(rename = "option")]
-    Option {
-        /// Items.
-        list: Vec<OptionTicker>,
-    },
-    /// Spot.
-    #[serde(rename = "spot")]
-    Spot {
-        /// Items.
-        list: Vec<SpotTicker>,
-    },
+crate::serde::internally_tagged! {
+    tag = "category", remote = "Ticker";
+    /// Result of `GET /v5/market/tickers` ([`Client::get_tickers`](crate::http::Client::get_tickers)).
+    #[derive(Debug, PartialEq)]
+    pub enum Ticker {
+        /// Inverse contracts.
+        #[serde(rename = "inverse")]
+        Inverse {
+            /// Items.
+            list: Vec<LinearInverseTicker>,
+        },
+        /// Linear (USDT/USDC) contracts.
+        #[serde(rename = "linear")]
+        Linear {
+            /// Items.
+            list: Vec<LinearInverseTicker>,
+        },
+        /// Options.
+        #[serde(rename = "option")]
+        Option {
+            /// Items.
+            list: Vec<OptionTicker>,
+        },
+        /// Spot.
+        #[serde(rename = "spot")]
+        Spot {
+            /// Items.
+            list: Vec<SpotTicker>,
+        },
+    }
 }
 
 /// Part of the response of `/v5/market/tickers`.
@@ -510,34 +514,36 @@ impl GetTradesParams {
     }
 }
 
-/// Result of `GET /v5/market/recent-trade` ([`Client::get_public_recent_trading_history`](crate::http::Client::get_public_recent_trading_history)).
-#[derive(Debug, Deserialize, PartialEq)]
-#[serde(tag = "category")]
-pub enum Trade {
-    /// Inverse contracts.
-    #[serde(rename = "inverse")]
-    Inverse {
-        /// An string array of individual candle Sort in reverse by startTime.
-        list: Vec<InverseLinearSpotTrade>,
-    },
-    /// Linear (USDT/USDC) contracts.
-    #[serde(rename = "linear")]
-    Linear {
-        /// An string array of individual candle Sort in reverse by startTime.
-        list: Vec<InverseLinearSpotTrade>,
-    },
-    /// Options.
-    #[serde(rename = "option")]
-    Option {
-        /// An string array of individual candle Sort in reverse by startTime.
-        list: Vec<OptionTrade>,
-    },
-    /// Spot.
-    #[serde(rename = "spot")]
-    Spot {
-        /// An string array of individual candle Sort in reverse by startTime.
-        list: Vec<InverseLinearSpotTrade>,
-    },
+crate::serde::internally_tagged! {
+    tag = "category", remote = "Trade";
+    /// Result of `GET /v5/market/recent-trade` ([`Client::get_public_recent_trading_history`](crate::http::Client::get_public_recent_trading_history)).
+    #[derive(Debug, PartialEq)]
+    pub enum Trade {
+        /// Inverse contracts.
+        #[serde(rename = "inverse")]
+        Inverse {
+            /// An string array of individual candle Sort in reverse by startTime.
+            list: Vec<InverseLinearSpotTrade>,
+        },
+        /// Linear (USDT/USDC) contracts.
+        #[serde(rename = "linear")]
+        Linear {
+            /// An string array of individual candle Sort in reverse by startTime.
+            list: Vec<InverseLinearSpotTrade>,
+        },
+        /// Options.
+        #[serde(rename = "option")]
+        Option {
+            /// An string array of individual candle Sort in reverse by startTime.
+            list: Vec<OptionTrade>,
+        },
+        /// Spot.
+        #[serde(rename = "spot")]
+        Spot {
+            /// An string array of individual candle Sort in reverse by startTime.
+            list: Vec<InverseLinearSpotTrade>,
+        },
+    }
 }
 
 /// Part of the response of `/v5/account/transaction-log`.
@@ -674,43 +680,45 @@ impl GetInstrumentsInfoParams {
     }
 }
 
-/// Result of `GET /v5/market/instruments-info` ([`Client::get_instruments_info`](crate::http::Client::get_instruments_info)).
-#[derive(Debug, Deserialize, PartialEq)]
-#[serde(tag = "category")]
-pub enum InstrumentsInfo {
-    /// Inverse contracts.
-    #[serde(rename = "inverse", rename_all = "camelCase")]
-    Inverse {
-        /// Cursor of the next page; empty on the last page.
-        next_page_cursor: String,
-        /// Items.
-        list: Vec<InverseLinearInstrumentsInfo>,
-    },
-    /// Linear (USDT/USDC) contracts.
-    #[serde(rename = "linear", rename_all = "camelCase")]
-    Linear {
-        /// Cursor of the next page; empty on the last page.
-        next_page_cursor: String,
-        /// Items.
-        list: Vec<InverseLinearInstrumentsInfo>,
-    },
-    /// Options.
-    #[serde(rename = "option", rename_all = "camelCase")]
-    Option {
-        /// Cursor of the next page; empty on the last page.
-        next_page_cursor: String,
-        /// Items.
-        list: Vec<OptionInstrumentsInfo>,
-    },
-    /// Spot.
-    #[serde(rename = "spot", rename_all = "camelCase")]
-    Spot {
-        /// Cursor of the next page; empty on the last page.
-        #[serde(default, deserialize_with = "empty_string_as_none")]
-        next_page_cursor: Option<String>,
-        /// Items.
-        list: Vec<SpotInstrumentsInfo>,
-    },
+crate::serde::internally_tagged! {
+    tag = "category", remote = "InstrumentsInfo";
+    /// Result of `GET /v5/market/instruments-info` ([`Client::get_instruments_info`](crate::http::Client::get_instruments_info)).
+    #[derive(Debug, PartialEq)]
+    pub enum InstrumentsInfo {
+        /// Inverse contracts.
+        #[serde(rename = "inverse", rename_all = "camelCase")]
+        Inverse {
+            /// Cursor of the next page; empty on the last page.
+            next_page_cursor: String,
+            /// Items.
+            list: Vec<InverseLinearInstrumentsInfo>,
+        },
+        /// Linear (USDT/USDC) contracts.
+        #[serde(rename = "linear", rename_all = "camelCase")]
+        Linear {
+            /// Cursor of the next page; empty on the last page.
+            next_page_cursor: String,
+            /// Items.
+            list: Vec<InverseLinearInstrumentsInfo>,
+        },
+        /// Options.
+        #[serde(rename = "option", rename_all = "camelCase")]
+        Option {
+            /// Cursor of the next page; empty on the last page.
+            next_page_cursor: String,
+            /// Items.
+            list: Vec<OptionInstrumentsInfo>,
+        },
+        /// Spot.
+        #[serde(rename = "spot", rename_all = "camelCase")]
+        Spot {
+            /// Cursor of the next page; empty on the last page.
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            next_page_cursor: Option<String>,
+            /// Items.
+            list: Vec<SpotInstrumentsInfo>,
+        },
+    }
 }
 
 /// Part of the response of `/v5/market/instruments-info`.
@@ -719,6 +727,9 @@ pub enum InstrumentsInfo {
 pub struct InverseLinearInstrumentsInfo {
     /// Symbol name.
     pub symbol: String,
+    /// ID of the symbol; it stays the same when the symbol is renamed.
+    #[serde(default)]
+    pub symbol_id: Option<u64>,
     /// Contract type.
     pub contract_type: ContractType,
     /// Instrument status.
@@ -771,6 +782,9 @@ pub struct InverseLinearInstrumentsInfo {
 pub struct OptionInstrumentsInfo {
     /// Symbol name, e.g. `ETH-25JUN27-7000-P-USDT`.
     pub symbol: String,
+    /// ID of the symbol; it stays the same when the symbol is renamed.
+    #[serde(default)]
+    pub symbol_id: Option<u64>,
     /// Display name in the UI.
     #[serde(default)]
     pub display_name: Option<String>,
@@ -817,6 +831,9 @@ pub struct OptionLotSizeFilter {
 pub struct SpotInstrumentsInfo {
     /// Symbol name
     pub symbol: String,
+    /// ID of the symbol; it stays the same when the symbol is renamed.
+    #[serde(default)]
+    pub symbol_id: Option<u64>,
     /// Base coin
     pub base_coin: String,
     /// Quote coin
@@ -1008,22 +1025,24 @@ impl GetFundingRateHistoryParams {
     }
 }
 
-/// Response for [`Client::get_funding_rate_history`](crate::http::Client::get_funding_rate_history).
-#[derive(Debug, Deserialize, PartialEq)]
-#[serde(tag = "category")]
-pub enum FundingRateHistory {
-    /// Linear (USDT/USDC) contracts.
-    #[serde(rename = "linear")]
-    Linear {
-        /// Items.
-        list: Vec<FundingRateEntry>,
-    },
-    /// Inverse contracts.
-    #[serde(rename = "inverse")]
-    Inverse {
-        /// Items.
-        list: Vec<FundingRateEntry>,
-    },
+crate::serde::internally_tagged! {
+    tag = "category", remote = "FundingRateHistory";
+    /// Response for [`Client::get_funding_rate_history`](crate::http::Client::get_funding_rate_history).
+    #[derive(Debug, PartialEq)]
+    pub enum FundingRateHistory {
+        /// Linear (USDT/USDC) contracts.
+        #[serde(rename = "linear")]
+        Linear {
+            /// Items.
+            list: Vec<FundingRateEntry>,
+        },
+        /// Inverse contracts.
+        #[serde(rename = "inverse")]
+        Inverse {
+            /// Items.
+            list: Vec<FundingRateEntry>,
+        },
+    }
 }
 
 /// Part of the response of `/v5/market/funding/history`.
@@ -1436,6 +1455,15 @@ mod tests {
     }
 
     #[test]
+    fn a_new_field_inside_a_category_variant_is_reported() {
+        let json = r#"{"category":"linear","list":[],"newField":1}"#;
+        let (_, ignored) = crate::serde::unmodelled_in(|| {
+            crate::serde::deserialize_json::<FundingRateHistory>(json).unwrap()
+        });
+        assert_eq!(ignored, ["FundingRateHistory: linear.newField"]);
+    }
+
+    #[test]
     fn option_instruments_info_parses() {
         let json = r#"{
             "category": "option",
@@ -1457,7 +1485,8 @@ mod tests {
             }]
         }"#;
 
-        let info: InstrumentsInfo = serde_json::from_str(json).unwrap();
+        let info: InstrumentsInfo =
+            crate::serde::strict(|| crate::serde::deserialize_json(json).unwrap());
 
         let InstrumentsInfo::Option { list, .. } = info else {
             panic!("not an option list");
@@ -1465,5 +1494,6 @@ mod tests {
         assert_eq!(list[0].options_type, OptionType::Put);
         assert_eq!(list[0].lot_size_filter.qty_step, rust_decimal::dec!(0.1));
         assert_eq!(list[0].delivery_time, 1813910400000);
+        assert_eq!(list[0].symbol_id, Some(379919));
     }
 }

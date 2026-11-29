@@ -6,7 +6,7 @@ use crate::{
     PositionStatus, RejectReason, Side, SlippageToleranceType, SmpType, StopOrderType,
     TickDirection, TimeInForce, Timestamp, Topic, TpslMode, TriggerBy, TriggerDirection,
     http::{OrderbookLevel, WalletCoin},
-    serde::{deserialize_json, hash_map},
+    serde::{deserialize_json, hash_map, peek_json},
     serde::{
         empty_string_as_none, empty_string_or_vec, int_to_bool, string_to_bool,
         string_to_option_bool,
@@ -21,8 +21,7 @@ use serde_aux::prelude::{
 };
 
 /// A message from a Bybit stream; parse it with [`IncomingMessage::from_json`].
-#[derive(PartialEq, Deserialize, Debug)]
-#[serde(untagged)]
+#[derive(PartialEq, Debug)]
 pub enum IncomingMessage {
     /// Reply to a command (`subscribe`, `auth`, heartbeat, ...).
     Command(CommandMsg),
@@ -45,6 +44,16 @@ pub enum IncomingMessage {
     /// Private stream data (orders, positions, executions, wallet, ...).
     Topic(TopicMessage),
 }
+crate::serde::untagged!(IncomingMessage {
+    Command(CommandMsg) if "op",
+    TradeReply(Box<TradeReply>) if "retCode",
+    Ticker(Box<TickerMsg>) if "topic",
+    Trade(TradeMsg) if "topic",
+    KLine(KLineMsg) if "topic",
+    Orderbook(OrderbookMsg) if "topic",
+    AllLiquidation(AllLiquidationMsg) if "topic",
+    Topic(TopicMessage) if "topic",
+});
 
 /// The fields needed to pick the message type; everything else is skipped.
 #[derive(Deserialize)]
@@ -68,16 +77,47 @@ struct Frame<D> {
     #[serde(default, deserialize_with = "empty_string_as_none")]
     id: Option<String>,
     topic: Topic,
+    /// `snapshot`/`delta`, already read from the [`Envelope`].
+    #[serde(default, rename = "type")]
+    _kind: Option<String>,
     #[serde(default, deserialize_with = "option_number")]
     cs: Option<u64>,
     ts: Timestamp,
     data: D,
 }
 
+/// A private stream message as [`PrivateMsg`] plus its `topic`, which
+/// `from_json` has already read (it names the [`TopicMessage`] variant).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PrivateFrame<T> {
+    #[serde(rename = "topic")]
+    _topic: String,
+    id: String,
+    creation_time: Timestamp,
+    data: T,
+}
+
+impl<T> PrivateFrame<T> {
+    fn parse(json: &str) -> Result<PrivateMsg<T>, serde_path_to_error::Error<serde_json::Error>>
+    where
+        T: for<'de> Deserialize<'de>,
+    {
+        deserialize_json::<Self>(json).map(|f| PrivateMsg {
+            id: f.id,
+            creation_time: f.creation_time,
+            data: f.data,
+        })
+    }
+}
+
 /// [`Frame`] of the order book stream, which also carries `cts`.
 #[derive(Deserialize)]
 struct BookFrame {
     topic: Topic,
+    /// `snapshot`/`delta`, already read from the [`Envelope`].
+    #[serde(default, rename = "type")]
+    _kind: Option<String>,
     ts: Timestamp,
     data: OrderbookDataMsg,
     cts: Timestamp,
@@ -86,13 +126,13 @@ struct BookFrame {
 impl IncomingMessage {
     /// Parse a WebSocket text frame.
     ///
-    /// Prefer this over the derived `Deserialize` impl (which is
-    /// `#[serde(untagged)]` and tries every variant in turn): the `op`/`topic`
+    /// Prefer this over the `Deserialize` impl (which is untagged and tries
+    /// every variant in turn): the `op`/`topic`
     /// fields are read first and only the matching type is deserialized, so
     /// errors point at the offending field (e.g. `data.b[0]`) and topics with
     /// a category suffix such as `order.linear` are recognized.
     pub fn from_json(json: &str) -> Result<Self, serde_path_to_error::Error<serde_json::Error>> {
-        let envelope: Envelope = deserialize_json(json)?;
+        let envelope: Envelope = peek_json(json)?;
 
         if let Some(op) = &envelope.op {
             // The order entry stream replies with `retCode`/`retMsg`; its
@@ -189,28 +229,28 @@ impl IncomingMessage {
                     }),
                 _ => deserialize_json(json).map(Self::AllLiquidation),
             },
-            "order" => deserialize_json(json)
+            "order" => PrivateFrame::parse(json)
                 .map(TopicMessage::Order)
                 .map(Self::Topic),
-            "position" => deserialize_json(json)
+            "position" => PrivateFrame::parse(json)
                 .map(TopicMessage::Position)
                 .map(Self::Topic),
-            "wallet" => deserialize_json(json)
+            "wallet" => PrivateFrame::parse(json)
                 .map(TopicMessage::Wallet)
                 .map(Self::Topic),
-            "execution" if rest == "fast" || rest.starts_with("fast.") => deserialize_json(json)
+            "execution" if rest == "fast" || rest.starts_with("fast.") => PrivateFrame::parse(json)
                 .map(TopicMessage::FastExecution)
                 .map(Self::Topic),
-            "execution" => deserialize_json(json)
+            "execution" => PrivateFrame::parse(json)
                 .map(TopicMessage::Execution)
                 .map(Self::Topic),
-            "fastExecution" => deserialize_json(json)
+            "fastExecution" => PrivateFrame::parse(json)
                 .map(TopicMessage::FastExecution)
                 .map(Self::Topic),
-            "greeks" => deserialize_json(json)
+            "greeks" => PrivateFrame::parse(json)
                 .map(TopicMessage::Greeks)
                 .map(Self::Topic),
-            "dcp" => deserialize_json(json)
+            "dcp" => PrivateFrame::parse(json)
                 .map(TopicMessage::Dcp)
                 .map(Self::Topic),
             // Unknown topic: let the untagged impl produce the error.
@@ -287,126 +327,130 @@ pub struct TradeReplyHeader {
     pub time_now: Option<Timestamp>,
 }
 
-/// Reply of a public or private stream to a command.
-#[derive(PartialEq, Deserialize, Debug)]
-#[serde(tag = "op")]
-pub enum CommandMsg {
-    /// Reply to `subscribe`.
-    #[serde(rename = "subscribe")]
-    Subscribe {
-        /// `req_id` of the request, if it had one.
-        #[serde(default, deserialize_with = "empty_string_as_none")]
-        req_id: Option<String>,
-        /// Result message, e.g. an error description.
-        #[serde(default, deserialize_with = "empty_string_as_none")]
-        ret_msg: Option<String>,
-        /// Connection id.
-        conn_id: String,
-        /// Whether the request succeeded.
-        success: bool,
-    },
-    /// Reply to `unsubscribe`.
-    #[serde(rename = "unsubscribe")]
-    Unsubscribe {
-        /// `req_id` of the request, if it had one.
-        #[serde(default, deserialize_with = "empty_string_as_none")]
-        req_id: Option<String>,
-        /// Result message, e.g. an error description.
-        #[serde(default, deserialize_with = "empty_string_as_none")]
-        ret_msg: Option<String>,
-        /// Connection id.
-        conn_id: String,
-        /// Whether the request succeeded.
-        success: bool,
-    },
-    /// Reply to `auth`.
-    #[serde(rename = "auth")]
-    Auth {
-        /// `req_id` of the request, if it had one.
-        #[serde(default, deserialize_with = "empty_string_as_none")]
-        req_id: Option<String>,
-        /// Result message, e.g. an error description.
-        #[serde(default, deserialize_with = "empty_string_as_none")]
-        ret_msg: Option<String>,
-        /// Connection id.
-        conn_id: String,
-        /// Whether the request succeeded.
-        success: bool,
-    },
-    /// Heartbeat reply. Its shape differs per stream (option and spread
-    /// public streams send neither `conn_id` nor `success`), so every field
-    /// is optional.
-    #[serde(rename = "pong")]
-    Pong {
-        /// `req_id` of the request, if it had one.
-        #[serde(default, alias = "reqId", deserialize_with = "empty_string_as_none")]
-        req_id: Option<String>,
-        /// Result message, e.g. an error description.
-        #[serde(default, deserialize_with = "empty_string_as_none")]
-        ret_msg: Option<String>,
-        /// Connection id.
-        #[serde(default, alias = "connId")]
-        conn_id: Option<String>,
-        /// Arguments, e.g. the server timestamp of a heartbeat reply.
-        #[serde(default)]
-        args: Option<Vec<String>>,
-        /// Whether the request succeeded.
-        #[serde(default)]
-        success: Option<bool>,
-    },
-    /// Heartbeat reply of spot and linear/inverse public streams
-    /// (`"op": "ping", "ret_msg": "pong"`).
-    #[serde(rename = "ping")]
-    Ping {
-        /// `req_id` of the request, if it had one.
-        #[serde(default, alias = "reqId", deserialize_with = "empty_string_as_none")]
-        req_id: Option<String>,
-        /// Result message, e.g. an error description.
-        #[serde(default, deserialize_with = "empty_string_as_none")]
-        ret_msg: Option<String>,
-        /// Connection id.
-        #[serde(default, alias = "connId")]
-        conn_id: Option<String>,
-        /// Arguments, e.g. the server timestamp of a heartbeat reply.
-        #[serde(default)]
-        args: Option<Vec<String>>,
-        /// Whether the request succeeded.
-        #[serde(default)]
-        success: Option<bool>,
-    },
+crate::serde::internally_tagged! {
+    tag = "op", remote = "CommandMsg";
+    /// Reply of a public or private stream to a command.
+    #[derive(PartialEq, Debug)]
+    pub enum CommandMsg {
+        /// Reply to `subscribe`.
+        #[serde(rename = "subscribe")]
+        Subscribe {
+            /// `req_id` of the request, if it had one.
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            req_id: Option<String>,
+            /// Result message, e.g. an error description.
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            ret_msg: Option<String>,
+            /// Connection id.
+            conn_id: String,
+            /// Whether the request succeeded.
+            success: bool,
+        },
+        /// Reply to `unsubscribe`.
+        #[serde(rename = "unsubscribe")]
+        Unsubscribe {
+            /// `req_id` of the request, if it had one.
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            req_id: Option<String>,
+            /// Result message, e.g. an error description.
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            ret_msg: Option<String>,
+            /// Connection id.
+            conn_id: String,
+            /// Whether the request succeeded.
+            success: bool,
+        },
+        /// Reply to `auth`.
+        #[serde(rename = "auth")]
+        Auth {
+            /// `req_id` of the request, if it had one.
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            req_id: Option<String>,
+            /// Result message, e.g. an error description.
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            ret_msg: Option<String>,
+            /// Connection id.
+            conn_id: String,
+            /// Whether the request succeeded.
+            success: bool,
+        },
+        /// Heartbeat reply. Its shape differs per stream (option and spread
+        /// public streams send neither `conn_id` nor `success`), so every field
+        /// is optional.
+        #[serde(rename = "pong")]
+        Pong {
+            /// `req_id` of the request, if it had one.
+            #[serde(default, alias = "reqId", deserialize_with = "empty_string_as_none")]
+            req_id: Option<String>,
+            /// Result message, e.g. an error description.
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            ret_msg: Option<String>,
+            /// Connection id.
+            #[serde(default, alias = "connId")]
+            conn_id: Option<String>,
+            /// Arguments, e.g. the server timestamp of a heartbeat reply.
+            #[serde(default)]
+            args: Option<Vec<String>>,
+            /// Whether the request succeeded.
+            #[serde(default)]
+            success: Option<bool>,
+        },
+        /// Heartbeat reply of spot and linear/inverse public streams
+        /// (`"op": "ping", "ret_msg": "pong"`).
+        #[serde(rename = "ping")]
+        Ping {
+            /// `req_id` of the request, if it had one.
+            #[serde(default, alias = "reqId", deserialize_with = "empty_string_as_none")]
+            req_id: Option<String>,
+            /// Result message, e.g. an error description.
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            ret_msg: Option<String>,
+            /// Connection id.
+            #[serde(default, alias = "connId")]
+            conn_id: Option<String>,
+            /// Arguments, e.g. the server timestamp of a heartbeat reply.
+            #[serde(default)]
+            args: Option<Vec<String>>,
+            /// Whether the request succeeded.
+            #[serde(default)]
+            success: Option<bool>,
+        },
+    }
 }
 
-/// `from_json` parses this message through a plain struct (see `Frame`) so
-/// that errors keep the field path; the derived impl is the fallback.
-#[derive(PartialEq, Deserialize, Debug)]
-#[serde(tag = "type")]
-pub enum TickerMsg {
-    /// Full ticker.
-    #[serde(rename = "snapshot")]
-    Snapshot {
-        /// Topic of the message.
-        topic: Topic,
-        /// Cross sequence.
-        #[serde(default, deserialize_with = "option_number")]
-        cs: Option<u64>,
-        /// Time the system generated the data, milliseconds.
-        ts: Timestamp,
-        /// Message data.
-        data: TickerSnapshotMsg,
-    },
-    /// Changed fields only.
-    #[serde(rename = "delta")]
-    Delta {
-        /// Topic of the message.
-        topic: Topic,
-        /// Cross sequence.
-        #[serde(default, deserialize_with = "option_number")]
-        cs: Option<u64>,
-        /// Time the system generated the data, milliseconds.
-        ts: Timestamp,
-        /// Message data.
-        data: TickerDeltaMsg,
-    },
+crate::serde::internally_tagged! {
+    tag = "type", remote = "TickerMsg";
+    /// `from_json` parses this message through a plain struct (see `Frame`) so
+    /// that errors keep the field path; the `Deserialize` impl is the fallback.
+    #[derive(PartialEq, Debug)]
+    pub enum TickerMsg {
+        /// Full ticker.
+        #[serde(rename = "snapshot")]
+        Snapshot {
+            /// Topic of the message.
+            topic: Topic,
+            /// Cross sequence.
+            #[serde(default, deserialize_with = "option_number")]
+            cs: Option<u64>,
+            /// Time the system generated the data, milliseconds.
+            ts: Timestamp,
+            /// Message data.
+            data: TickerSnapshotMsg,
+        },
+        /// Changed fields only.
+        #[serde(rename = "delta")]
+        Delta {
+            /// Topic of the message.
+            topic: Topic,
+            /// Cross sequence.
+            #[serde(default, deserialize_with = "option_number")]
+            cs: Option<u64>,
+            /// Time the system generated the data, milliseconds.
+            ts: Timestamp,
+            /// Message data.
+            data: TickerDeltaMsg,
+        },
+    }
 }
 
 /// Full ticker of a symbol.
@@ -563,24 +607,26 @@ pub struct TickerDeltaMsg {
     pub predicted_delivery_price: Option<Decimal>,
 }
 
-/// `from_json` parses this message through a plain struct (see `Frame`) so
-/// that errors keep the field path; the derived impl is the fallback.
-#[derive(PartialEq, Deserialize, Debug)]
-#[serde(tag = "type")]
-pub enum TradeMsg {
-    /// New trades.
-    #[serde(rename = "snapshot")]
-    Snapshot {
-        /// Message id.
-        #[serde(default, deserialize_with = "empty_string_as_none")]
-        id: Option<String>,
-        /// Topic of the message.
-        topic: Topic,
-        /// Time the system generated the data, milliseconds.
-        ts: Timestamp,
-        /// Message data.
-        data: Vec<TradeSnapshotMsg>,
-    },
+crate::serde::internally_tagged! {
+    tag = "type", remote = "TradeMsg";
+    /// `from_json` parses this message through a plain struct (see `Frame`) so
+    /// that errors keep the field path; the `Deserialize` impl is the fallback.
+    #[derive(PartialEq, Debug)]
+    pub enum TradeMsg {
+        /// New trades.
+        #[serde(rename = "snapshot")]
+        Snapshot {
+            /// Message id.
+            #[serde(default, deserialize_with = "empty_string_as_none")]
+            id: Option<String>,
+            /// Topic of the message.
+            topic: Topic,
+            /// Time the system generated the data, milliseconds.
+            ts: Timestamp,
+            /// Message data.
+            data: Vec<TradeSnapshotMsg>,
+        },
+    }
 }
 
 /// A public trade.
@@ -627,21 +673,23 @@ pub struct TradeSnapshotMsg {
     pub iv: Option<String>,
 }
 
-/// `from_json` parses this message through a plain struct (see `Frame`) so
-/// that errors keep the field path; the derived impl is the fallback.
-#[derive(PartialEq, Deserialize, Debug)]
-#[serde(tag = "type")]
-pub enum KLineMsg {
-    /// Current klines.
-    #[serde(rename = "snapshot")]
-    Snapshot {
-        /// Topic of the message.
-        topic: Topic,
-        /// Time the system generated the data, milliseconds.
-        ts: Timestamp,
-        /// Message data.
-        data: Vec<KLineSnapshotMsg>,
-    },
+crate::serde::internally_tagged! {
+    tag = "type", remote = "KLineMsg";
+    /// `from_json` parses this message through a plain struct (see `Frame`) so
+    /// that errors keep the field path; the `Deserialize` impl is the fallback.
+    #[derive(PartialEq, Debug)]
+    pub enum KLineMsg {
+        /// Current klines.
+        #[serde(rename = "snapshot")]
+        Snapshot {
+            /// Topic of the message.
+            topic: Topic,
+            /// Time the system generated the data, milliseconds.
+            ts: Timestamp,
+            /// Message data.
+            data: Vec<KLineSnapshotMsg>,
+        },
+    }
 }
 
 /// A kline (candle).
@@ -671,35 +719,37 @@ pub struct KLineSnapshotMsg {
     pub timestamp: Timestamp,
 }
 
-/// `from_json` parses this message through a plain struct (see `Frame`) so
-/// that errors keep the field path; the derived impl is the fallback.
-#[derive(PartialEq, Deserialize, Debug)]
-#[serde(tag = "type")]
-pub enum OrderbookMsg {
-    /// Full order book; replace the local book.
-    #[serde(rename = "snapshot")]
-    Snapshot {
-        /// Topic of the message.
-        topic: Topic,
-        /// Time the system generated the data, milliseconds.
-        ts: Timestamp,
-        /// Message data.
-        data: OrderbookDataMsg,
-        /// Matching engine timestamp, milliseconds; correlates the order book with trades.
-        cts: Timestamp,
-    },
-    /// Changed levels; size 0 removes a level.
-    #[serde(rename = "delta")]
-    Delta {
-        /// Topic of the message.
-        topic: Topic,
-        /// Time the system generated the data, milliseconds.
-        ts: Timestamp,
-        /// Message data.
-        data: OrderbookDataMsg,
-        /// Matching engine timestamp, milliseconds; correlates the order book with trades.
-        cts: Timestamp,
-    },
+crate::serde::internally_tagged! {
+    tag = "type", remote = "OrderbookMsg";
+    /// `from_json` parses this message through a plain struct (see `Frame`) so
+    /// that errors keep the field path; the `Deserialize` impl is the fallback.
+    #[derive(PartialEq, Debug)]
+    pub enum OrderbookMsg {
+        /// Full order book; replace the local book.
+        #[serde(rename = "snapshot")]
+        Snapshot {
+            /// Topic of the message.
+            topic: Topic,
+            /// Time the system generated the data, milliseconds.
+            ts: Timestamp,
+            /// Message data.
+            data: OrderbookDataMsg,
+            /// Matching engine timestamp, milliseconds; correlates the order book with trades.
+            cts: Timestamp,
+        },
+        /// Changed levels; size 0 removes a level.
+        #[serde(rename = "delta")]
+        Delta {
+            /// Topic of the message.
+            topic: Topic,
+            /// Time the system generated the data, milliseconds.
+            ts: Timestamp,
+            /// Message data.
+            data: OrderbookDataMsg,
+            /// Matching engine timestamp, milliseconds; correlates the order book with trades.
+            cts: Timestamp,
+        },
+    }
 }
 
 /// Order book levels of a snapshot or delta.
@@ -725,21 +775,23 @@ pub struct OrderbookDataMsg {
     pub seq: i64,
 }
 
-/// `from_json` parses this message through a plain struct (see `Frame`) so
-/// that errors keep the field path; the derived impl is the fallback.
-#[derive(PartialEq, Deserialize, Debug)]
-#[serde(tag = "type")]
-pub enum AllLiquidationMsg {
-    /// Liquidations.
-    #[serde(rename = "snapshot")]
-    Snapshot {
-        /// Topic of the message.
-        topic: Topic,
-        /// Time the system generated the data, milliseconds.
-        ts: Timestamp,
-        /// Message data.
-        data: Vec<AllLiquidationSnapshotMsg>,
-    },
+crate::serde::internally_tagged! {
+    tag = "type", remote = "AllLiquidationMsg";
+    /// `from_json` parses this message through a plain struct (see `Frame`) so
+    /// that errors keep the field path; the `Deserialize` impl is the fallback.
+    #[derive(PartialEq, Debug)]
+    pub enum AllLiquidationMsg {
+        /// Liquidations.
+        #[serde(rename = "snapshot")]
+        Snapshot {
+            /// Topic of the message.
+            topic: Topic,
+            /// Time the system generated the data, milliseconds.
+            ts: Timestamp,
+            /// Message data.
+            data: Vec<AllLiquidationSnapshotMsg>,
+        },
+    }
 }
 
 /// A liquidation.
@@ -762,33 +814,35 @@ pub struct AllLiquidationSnapshotMsg {
     pub price: Decimal,
 }
 
-#[derive(PartialEq, Deserialize, Debug)]
-/// The derived impl only accepts the bare topic names; `IncomingMessage::from_json`
-/// also accepts topics with a category suffix (e.g. `order.linear`). The
-/// variant names the topic and every data item carries its category.
-#[serde(tag = "topic")]
-pub enum TopicMessage {
-    /// Order updates (`order` topic).
-    #[serde(rename = "order")]
-    Order(PrivateMsg<Vec<OrderMsg>>),
-    /// Position updates (`position` topic).
-    #[serde(rename = "position")]
-    Position(PrivateMsg<Vec<PositionMsg>>),
-    /// Wallet updates (`wallet` topic).
-    #[serde(rename = "wallet")]
-    Wallet(PrivateMsg<Vec<WalletMsg>>),
-    /// Executions (`execution` topic).
-    #[serde(rename = "execution")]
-    Execution(PrivateMsg<Vec<ExecutionMsg>>),
-    /// Fast execution: fills arrive immediately, before settlement completes.
-    #[serde(rename = "fastExecution")]
-    FastExecution(PrivateMsg<Vec<FastExecutionMsg>>),
-    /// Option greek updates.
-    #[serde(rename = "greeks")]
-    Greeks(PrivateMsg<Vec<GreekMsg>>),
-    /// Disconnection and Cancellation Protection status update.
-    #[serde(rename = "dcp")]
-    Dcp(PrivateMsg<DcpMsg>),
+crate::serde::internally_tagged! {
+    tag = "topic", remote = "TopicMessage";
+    /// The `Deserialize` impl only accepts the bare topic names; `IncomingMessage::from_json`
+    /// also accepts topics with a category suffix (e.g. `order.linear`). The
+    /// variant names the topic and every data item carries its category.
+    #[derive(PartialEq, Debug)]
+    pub enum TopicMessage {
+        /// Order updates (`order` topic).
+        #[serde(rename = "order")]
+        Order(PrivateMsg<Vec<OrderMsg>>),
+        /// Position updates (`position` topic).
+        #[serde(rename = "position")]
+        Position(PrivateMsg<Vec<PositionMsg>>),
+        /// Wallet updates (`wallet` topic).
+        #[serde(rename = "wallet")]
+        Wallet(PrivateMsg<Vec<WalletMsg>>),
+        /// Executions (`execution` topic).
+        #[serde(rename = "execution")]
+        Execution(PrivateMsg<Vec<ExecutionMsg>>),
+        /// Fast execution: fills arrive immediately, before settlement completes.
+        #[serde(rename = "fastExecution")]
+        FastExecution(PrivateMsg<Vec<FastExecutionMsg>>),
+        /// Option greek updates.
+        #[serde(rename = "greeks")]
+        Greeks(PrivateMsg<Vec<GreekMsg>>),
+        /// Disconnection and Cancellation Protection status update.
+        #[serde(rename = "dcp")]
+        Dcp(PrivateMsg<DcpMsg>),
+    }
 }
 
 /// Envelope of a public stream message.
@@ -1159,6 +1213,10 @@ pub struct ExecutionMsg {
     pub category: Category,
     /// Symbol name
     pub symbol: String,
+    /// The unit for qty of a Spot market order: `baseCoin`, `quoteCoin`.
+    /// Sent in the stream example of the docs but not in the field list.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub market_unit: Option<String>,
     /// Whether to borrow. 0: false, 1: true
     #[serde(default, deserialize_with = "string_to_bool")]
     pub is_leverage: bool,
@@ -1346,13 +1404,13 @@ mod tests {
     use rust_decimal::dec;
 
     use crate::DepthLevel;
-    use crate::serde::{Unique, deserialize_json};
+    use crate::serde::{Unique, deserialize_json, strict};
 
-    /// Parse with both the fast path and the derived untagged impl and check
-    /// that they agree.
+    /// Parse with both the fast path and the untagged impl, check that they
+    /// agree and that neither ignored a field.
     fn parse(json: &str) -> IncomingMessage {
-        let fast = IncomingMessage::from_json(json).unwrap();
-        let untagged: IncomingMessage = deserialize_json(json).unwrap();
+        let fast = strict(|| IncomingMessage::from_json(json).unwrap());
+        let untagged: IncomingMessage = strict(|| deserialize_json(json).unwrap());
         assert_eq!(fast, untagged);
         fast
     }
@@ -2578,6 +2636,7 @@ mod tests {
             data: vec![ExecutionMsg {
                 category: Category::Linear,
                 symbol: String::from("BTCUSDT"),
+                market_unit: None,
                 is_leverage: false,
                 order_id: String::from("9aac161b-8ed6-450d-9cab-c5cc67c21784"),
                 order_link_id: None,
@@ -2621,6 +2680,25 @@ mod tests {
         let message = parse(json);
 
         assert_eq!(expected, message);
+    }
+
+    #[test]
+    fn from_json_reports_fields_the_sdk_does_not_model() {
+        let ticker = r#"{"topic":"tickers.BTCUSDT","type":"snapshot","ts":1,"cs":2,"data":{"symbol":"BTCUSDT","tickDirection":"PlusTick","price24hPcnt":"0","lastPrice":"1","prevPrice24h":"1","highPrice24h":"1","lowPrice24h":"1","prevPrice1h":"1","markPrice":"1","indexPrice":"1","openInterest":"1","openInterestValue":"1","turnover24h":"1","volume24h":"1","nextFundingTime":"1","fundingRate":"0","bid1Price":"1","bid1Size":"1","ask1Price":"1","ask1Size":"1","newField":1},"extra":true}"#;
+        let (message, ignored) = crate::serde::unmodelled_in(|| IncomingMessage::from_json(ticker));
+        message.unwrap();
+        assert_eq!(
+            ignored,
+            [
+                "Frame<TickerSnapshotMsg>: data.newField",
+                "Frame<TickerSnapshotMsg>: extra"
+            ]
+        );
+
+        let dcp = r#"{"topic":"dcp.future","id":"1","creationTime":1,"data":{"product":"OPTIONS","dcpStatus":"ON","timeWindow":10,"updatedAt":"1","new":1}}"#;
+        let (message, ignored) = crate::serde::unmodelled_in(|| IncomingMessage::from_json(dcp));
+        message.unwrap();
+        assert_eq!(ignored, ["PrivateFrame<DcpMsg>: data.new"]);
     }
 
     #[test]
