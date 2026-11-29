@@ -448,6 +448,7 @@ mod tests {
         };
 
         let snapshot_msg = OrderbookMsg::Snapshot {
+            id: None,
             topic: topic.clone(),
             ts: 0,
             data: diff(
@@ -460,6 +461,7 @@ mod tests {
         assert_eq!(book.apply(snapshot_msg), ApplyOutcome::Synced);
 
         let delta_msg = OrderbookMsg::Delta {
+            id: None,
             topic,
             ts: 0,
             data: diff(2, vec![level(dec!(100), dec!(1.5))], vec![]),
