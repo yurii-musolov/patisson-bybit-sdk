@@ -17,7 +17,7 @@ Every version change must be treated as a breaking change, including minor and p
 Users are strongly advised to pin an exact version, for example:
 
 ```rs
-patisson-bybit-sdk = "=0.4.0"
+patisson-bybit-sdk = "=0.5.0"
 ```
 
 ### Maintenance Policy
@@ -49,7 +49,7 @@ REST and WebSocket share one TLS backend, selected with a Cargo feature
   Windows, Security.framework on macOS).
 
 ```toml
-patisson-bybit-sdk = { version = "=0.4.0", default-features = false, features = ["native-tls"] }
+patisson-bybit-sdk = { version = "=0.5.0", default-features = false, features = ["native-tls"] }
 ```
 
 ## Examples
@@ -240,6 +240,19 @@ while let Some(event) = events.recv().await {
 ```
 
 See `examples/account-state.rs` for a complete program.
+
+## Migration from 0.4
+
+0.5.0 fixes the public spot and option streams, checked on mainnet:
+
+- **`TradeSnapshotMsg::tick_direction`** is `Option`: spot and option
+  trades have no tick direction, and every one of them failed to parse
+  in 0.4.
+- **`OrderbookMsg::Snapshot` and `Delta`** have an `id` (option stream).
+
+The public spot, option and linear futures streams (tickers, trades,
+klines, order books, subscribe replies) were checked on mainnet. Private
+streams and REST responses still follow the docs only.
 
 ## Migration from 0.3
 
