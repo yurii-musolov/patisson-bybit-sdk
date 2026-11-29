@@ -289,11 +289,11 @@ impl TradeClient {
                 msg: reply.ret_msg,
             });
         }
-        let data = serde_json::from_value(reply.data.unwrap_or_default())
+        let data = crate::serde::deserialize_value(reply.data.unwrap_or_default())
             .map_err(|e| Error::InvalidReply(e.to_string()))?;
         let ret_ext_info = reply
             .ret_ext_info
-            .and_then(|value| serde_json::from_value(value).ok());
+            .and_then(|value| crate::serde::deserialize_value(value).ok());
         Ok(TradeResponse {
             data,
             ret_ext_info,

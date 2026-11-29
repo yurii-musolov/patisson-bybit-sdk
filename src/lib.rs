@@ -124,6 +124,12 @@ mod orderbook_state;
 mod serde;
 mod url;
 
+/// Not public API: used by the crate's own integration tests.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::serde::unmodelled_fields;
+}
+
 /// REST API: [`http::Client`], its [`http::Config`], request parameters and responses.
 pub mod http;
 pub mod ret_code;

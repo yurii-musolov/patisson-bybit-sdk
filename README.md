@@ -34,6 +34,9 @@ The scope of the package is intentionally limited to the most commonly used func
 - Websocket API support
 - Only async clients
 - All categories: Spot, Linear, Inverse, Option
+- New response fields don't break parsing: a field Bybit adds is ignored and
+  logged once per type and field with `tracing::warn!`, so you know an SDK
+  update may expose it
 
 ## TLS
 
