@@ -116,6 +116,7 @@ mod tests {
             },
             time: Some(1672025956592),
             ret_ext_info: Some(RetExtInfo::default()),
+            category: None,
         };
 
         let message = strict(|| deserialize_json(json).unwrap());
@@ -167,6 +168,11 @@ mod tests {
             ret_msg: String::from("OK"),
             result: Ticker::Inverse {
                 list: vec![LinearInverseTicker {
+                    single_open_interest: None,
+                    single_open_interest_value: None,
+                    funding_interval_hour: None,
+                    funding_cap: None,
+                    basis_rate_year: None,
                     symbol: String::from("BTCUSD"),
                     last_price: dec!(16597.00),
                     mark_price: dec!(16596.00),
@@ -198,6 +204,7 @@ mod tests {
             },
             time: Some(1672376496682),
             ret_ext_info: Some(RetExtInfo::default()),
+            category: None,
         };
 
         let message = strict(|| deserialize_json(json).unwrap());
@@ -233,6 +240,7 @@ mod tests {
             ret_msg: String::from("OK"),
             result: Trade::Spot {
                 list: vec![InverseLinearSpotTrade {
+                    seq: None,
                     exec_id: String::from("2100000000007764263"),
                     symbol: String::from("BTCUSDT"),
                     price: dec!(16618.49),
@@ -245,6 +253,7 @@ mod tests {
             },
             time: Some(1672053054358),
             ret_ext_info: Some(RetExtInfo::default()),
+            category: None,
         };
 
         let message = strict(|| deserialize_json(json).unwrap());
@@ -306,6 +315,7 @@ mod tests {
             },
             time: Some(1675418560633),
             ret_ext_info: Some(RetExtInfo::default()),
+            category: None,
         };
 
         let message = strict(|| deserialize_json(json).unwrap());
@@ -379,6 +389,7 @@ mod tests {
                     "page_args%3Dfd4300ae-7847-404e-b947-b46980a4d140%26symbol%3D6%26",
                 )),
                 list: vec![Order {
+                    parent_order_link_id: None,
                     order_id: String::from("fd4300ae-7847-404e-b947-b46980a4d140"),
                     order_link_id: Some(String::from("test-000005")),
                     block_trade_id: None,
@@ -424,10 +435,17 @@ mod tests {
                     smp_order_id: None,
                     created_time: 1684738540559,
                     updated_time: 1684738540561,
+                    cum_fee_detail: None,
+                    slippage_tolerance_type: None,
+                    slippage_tolerance: None,
+                    extra_fees: None,
+                    rpi_taker_access: None,
+                    rpi_matched_qty: None,
                 }],
             },
             time: Some(1684765770483),
             ret_ext_info: Some(RetExtInfo::default()),
+            category: None,
         };
 
         let message = strict(|| deserialize_json(json).unwrap());
@@ -503,6 +521,7 @@ mod tests {
                     "aed77e97-492f-45be-8ada-4ff350ec07a5%3A1762701687113%2Caed77e97-492f-45be-8ada-4ff350ec07a5%3A1762701687113",
                 )),
                 list: vec![Order {
+                    parent_order_link_id: None,
                     order_id: String::from("aed77e97-492f-45be-8ada-4ff350ec07a5"),
                     order_link_id: None,
                     block_trade_id: None,
@@ -548,10 +567,17 @@ mod tests {
                     smp_order_id: None,
                     created_time: 1762701687113,
                     updated_time: 1762701687113,
+                    cum_fee_detail: None,
+                    slippage_tolerance_type: None,
+                    slippage_tolerance: None,
+                    extra_fees: None,
+                    rpi_taker_access: None,
+                    rpi_matched_qty: None,
                 }],
             },
             time: Some(1762711342768),
             ret_ext_info: Some(RetExtInfo::default()),
+            category: None,
         };
 
         let message = strict(|| deserialize_json(json).unwrap());
@@ -659,6 +685,7 @@ mod tests {
             },
             time: Some(1697684980172),
             ret_ext_info: Some(RetExtInfo::default()),
+            category: None,
         };
 
         let message: Resp<CursorPagination<Position>> = strict(|| deserialize_json(json).unwrap());
@@ -743,6 +770,7 @@ mod tests {
             ret_code: 0,
             ret_msg: String::from("OK"),
             result: List {
+                category: None,
                 list: vec![WalletBalance {
                     account_type: AccountType::UNIFIED,
                     account_im_rate: dec!(0),
@@ -763,6 +791,7 @@ mod tests {
             },
             time: Some(1690872862481),
             ret_ext_info: Some(RetExtInfo::default()),
+            category: None,
         };
 
         let message = strict(|| deserialize_json(json).unwrap());
@@ -847,6 +876,7 @@ mod tests {
             ret_code: 0,
             ret_msg: String::from("OK"),
             result: List {
+                category: None,
                 list: vec![WalletBalance {
                     account_type: AccountType::UNIFIED,
                     account_im_rate: dec!(0),
@@ -867,6 +897,7 @@ mod tests {
             },
             time: Some(1751570498412),
             ret_ext_info: Some(RetExtInfo::default()),
+            category: None,
         };
 
         let message = strict(|| deserialize_json(json).unwrap());
@@ -902,6 +933,7 @@ mod tests {
             },
             time: None,
             ret_ext_info: None,
+            category: None,
         };
 
         let message = strict(|| deserialize_json(json).unwrap());

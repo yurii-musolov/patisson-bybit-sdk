@@ -16,6 +16,10 @@ pub struct Resp<T> {
     pub time: Option<Timestamp>,
     /// Per-item results of batch endpoints.
     pub ret_ext_info: Option<RetExtInfo>,
+    /// Product type, echoed at the top level by a few endpoints (e.g. Get
+    /// Historical Volatility).
+    #[serde(default)]
+    pub category: Option<Category>,
 }
 
 /// Error part of the response envelope.
@@ -58,6 +62,9 @@ pub struct CursorPagination<T> {
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct List<T> {
+    /// Product type, if the endpoint returns it.
+    #[serde(default)]
+    pub category: Option<Category>,
     /// Items.
     pub list: Vec<T>,
 }

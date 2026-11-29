@@ -117,6 +117,117 @@ where
     }
 }
 
+/// An integer code that Bybit sends either as a number or as a string,
+/// as its decimal text.
+pub fn int_or_string<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    struct CodeVisitor;
+
+    impl Visitor<'_> for CodeVisitor {
+        type Value = String;
+
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str("an integer or a string")
+        }
+
+        fn visit_u64<E: de::Error>(self, v: u64) -> Result<String, E> {
+            Ok(v.to_string())
+        }
+
+        fn visit_i64<E: de::Error>(self, v: i64) -> Result<String, E> {
+            Ok(v.to_string())
+        }
+
+        fn visit_str<E: de::Error>(self, v: &str) -> Result<String, E> {
+            Ok(v.to_owned())
+        }
+    }
+
+    deserializer.deserialize_any(CodeVisitor)
+}
+
+/// Optional millisecond timestamp that Bybit sends as a number, a numeric
+/// string, an RFC 3339 UTC date time (`"2025-12-26T08:00:00Z"`, e.g.
+/// `deliveryTime` of a futures ticker) or `""` (`None`).
+pub fn option_timestamp_or_datetime<'de, D>(
+    deserializer: D,
+) -> Result<Option<crate::Timestamp>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    struct TimestampVisitor;
+
+    impl<'de> Visitor<'de> for TimestampVisitor {
+        type Value = Option<crate::Timestamp>;
+
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str("a millisecond timestamp or an RFC 3339 UTC date time")
+        }
+
+        fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_some<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+            d.deserialize_any(self)
+        }
+
+        fn visit_u64<E: de::Error>(self, v: u64) -> Result<Self::Value, E> {
+            Ok(Some(v))
+        }
+
+        fn visit_i64<E: de::Error>(self, v: i64) -> Result<Self::Value, E> {
+            u64::try_from(v).map(Some).map_err(E::custom)
+        }
+
+        fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+            if v.is_empty() {
+                return Ok(None);
+            }
+            if let Ok(ms) = v.parse() {
+                return Ok(Some(ms));
+            }
+            parse_utc_datetime(v)
+                .map(Some)
+                .ok_or_else(|| E::custom(format!("invalid timestamp: {v:?}")))
+        }
+    }
+
+    deserializer.deserialize_option(TimestampVisitor)
+}
+
+/// `YYYY-MM-DDTHH:MM:SS[.fff]Z` as milliseconds since the Unix epoch.
+fn parse_utc_datetime(s: &str) -> Option<crate::Timestamp> {
+    let s = s.strip_suffix('Z')?;
+    let (date, time) = s.split_once('T')?;
+    let mut date = date.splitn(3, '-').map(str::parse::<i64>);
+    let (y, m, d) = (date.next()?.ok()?, date.next()?.ok()?, date.next()?.ok()?);
+    let (time, frac) = time.split_once('.').unwrap_or((time, ""));
+    let mut time = time.splitn(3, ':').map(str::parse::<i64>);
+    let (hh, mm, ss) = (time.next()?.ok()?, time.next()?.ok()?, time.next()?.ok()?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || hh > 23 || mm > 59 || ss > 60 {
+        return None;
+    }
+    let ms: i64 = match frac.len() {
+        0 => 0,
+        _ => format!("{frac:0<3}")[..3].parse().ok()?,
+    };
+    // Days from 1970-01-01 to y-m-d (proleptic Gregorian calendar).
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    u64::try_from(((days * 24 + hh) * 60 + mm) * 60_000 + ss * 1000 + ms).ok()
+}
+
 pub fn int_to_bool<'de, D>(deserializer: D) -> Result<bool, D::Error>
 where
     D: Deserializer<'de>,
@@ -283,12 +394,19 @@ const KNOWN_DEPRECATED: &[(&[&str], &str)] = &[
         &["WalletBalance", "WalletMsg", "TopicMessage:wallet"],
         "availableToWithdraw",
     ),
+    (
+        &["WalletBalance", "WalletMsg", "TopicMessage:wallet"],
+        "free",
+    ),
     // Get Account Info.
     (&["AccountInfo"], "dcpStatus"),
     (&["AccountInfo"], "timeWindow"),
     (&["AccountInfo"], "smpGroup"),
     // Get Coin Info.
     (&["CoinInfoResult"], "remainAmount"),
+    // Get API Key Information.
+    (&["APIKeyInformation"], "unified"),
+    (&["APIKeyInformation"], "NFT"),
 ];
 
 /// Whether `field` (a path such as `result.list[].tpslMode`) is in
@@ -458,6 +576,26 @@ pub fn attempt<T: DeserializeOwned>(owner: &'static str, json: &str) -> Option<T
     let parsed = result.ok()?;
     record_all(collected);
     Some(parsed)
+}
+
+/// Parse `json` as `T`, the variant `label` of `owner` chosen by the
+/// caller, collecting what it ignores as `<label>.<field>`. Unlike [`attempt`] the error is returned, with
+/// the path of the offending field.
+#[doc(hidden)]
+pub fn variant<T: DeserializeOwned>(
+    owner: &'static str,
+    label: &str,
+    json: &str,
+) -> Result<T, String> {
+    let (result, collected) = scoped(|| {
+        let mut track =
+            |path: serde_ignored::Path| record(owner, format!("{label}.{}", field_path(&path)));
+        let deserializer = &mut serde_json::Deserializer::from_str(json);
+        serde_path_to_error::deserialize(serde_ignored::Deserializer::new(deserializer, &mut track))
+    });
+    let parsed = result.map_err(|e| e.to_string())?;
+    record_all(collected);
+    Ok(parsed)
 }
 
 /// Record a field ignored inside a variant of an `internally_tagged!` enum:
@@ -972,6 +1110,31 @@ mod tests {
             let _: Info = deserialize_json(r#"{"list":[],"b":1}"#).unwrap();
         });
         assert_eq!(ignored, ["Info: a", "Info: b"]);
+    }
+
+    #[test]
+    fn timestamps_and_utc_date_times() {
+        #[derive(Deserialize)]
+        struct T {
+            #[serde(default, deserialize_with = "option_timestamp_or_datetime")]
+            t: Option<crate::Timestamp>,
+        }
+        let parse = |json: &str| deserialize_json::<T>(json).unwrap().t;
+        assert_eq!(
+            parse(r#"{"t":"2025-12-26T08:00:00Z"}"#),
+            Some(1766736000000)
+        );
+        assert_eq!(parse(r#"{"t":"1970-01-01T00:00:00.5Z"}"#), Some(500));
+        assert_eq!(
+            parse(r#"{"t":"2024-02-29T23:59:59.999Z"}"#),
+            Some(1709251199999)
+        );
+        assert_eq!(parse(r#"{"t":1766736000000}"#), Some(1766736000000));
+        assert_eq!(parse(r#"{"t":"1766736000000"}"#), Some(1766736000000));
+        assert_eq!(parse(r#"{"t":""}"#), None);
+        assert_eq!(parse(r#"{"t":null}"#), None);
+        assert_eq!(parse(r#"{}"#), None);
+        assert!(deserialize_json::<T>(r#"{"t":"2025-13-01T00:00:00Z"}"#).is_err());
     }
 
     #[test]

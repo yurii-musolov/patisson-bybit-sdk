@@ -1,0 +1,19 @@
+{
+    "retCode": 0,
+    "retMsg": "success",
+    "result": {
+        "coin": "USDT",
+        "chains": [
+            {
+                "chainType": "Ethereum (ERC20)",
+                "addressDeposit": "XXXXXX",
+                "tagDeposit": "",
+                "chain": "ETH",
+                "batchReleaseLimit": "-1",
+                "contractAddress": "831ec7"
+            }
+        ]
+    },
+    "retExtInfo": {},
+    "time": 1736394811459
+}

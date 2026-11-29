@@ -1,0 +1,11 @@
+{
+    "success": true,
+    "conn_id": "aa01fbfffe80af37-00000001-000b37b9-7147f432704fd28c-00e1c172",
+    "data": {
+    "failTopics": [],
+    "successTopics": [
+        "orderbook.100.BTC-6JAN23-18000-C"
+    ]
+},
+    "type": "COMMAND_RESP"
+}

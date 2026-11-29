@@ -1,0 +1,38 @@
+{
+    "retCode": 0,
+    "retMsg": "OK",
+    "result": {
+        "symbol": "BTCUSD",
+        "category": "inverse",
+        "list": [
+            {
+                "openInterest": "63910691.00000000",
+                "singleOpenInterest": "31955346",
+                "timestamp": "1780963200000"
+            },
+            {
+                "openInterest": "63910691.00000000",
+                "singleOpenInterest": "31955346",
+                "timestamp": "1780876800000"
+            },
+            {
+                "openInterest": "63910691.00000000",
+                "singleOpenInterest": "31955346",
+                "timestamp": "1780790400000"
+            },
+            {
+                "openInterest": "63942311.00000000",
+                "singleOpenInterest": "31971156",
+                "timestamp": "1780704000000"
+            },
+            {
+                "openInterest": "63942311.00000000",
+                "singleOpenInterest": "31971156",
+                "timestamp": "1780617600000"
+            }
+        ],
+        "nextPageCursor": "lastid%3D19408935%26lasttime%3D1780617600"
+    },
+    "retExtInfo": {},
+    "time": 1780994051392
+}

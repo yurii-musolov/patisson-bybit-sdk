@@ -1,0 +1,24 @@
+{
+    "retCode": 0,
+    "retMsg": "success",
+    "result": {
+        "list": [
+            {
+                "transferId": "30effa41-501f-4020-acd8-e57d9f81e23d",
+                "coin": "USDC",
+                "amount": "1000",
+                "timestamp": "1672134373000",
+                "status": "SUCCESS",
+                "fromAccountType": "UNIFIED",
+                "toAccountType": "UNIFIED",
+                "fromMemberId": "533285",
+                "toMemberId": "592324",
+                "withdrawReqId": "30effa41-501f-4020-acd8-e57d9f81e23d",
+                "depositReqId": "c1fb8ebe-e309-472c-8485-c1b78f2048bb"
+            }
+        ],
+        "nextPageCursor": "eyJtaW5JRCI6MTc4OTYwNSwibWF4SUQiOjE3ODk2MDV9"
+    },
+    "retExtInfo": {},
+    "time": 1672190763079
+}

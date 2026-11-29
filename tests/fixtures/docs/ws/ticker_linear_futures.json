@@ -1,0 +1,35 @@
+
+{
+  "topic": "tickers.BTC-26DEC25",
+  "type": "snapshot",
+  "data": {
+    "symbol": "BTC-26DEC25",
+    "tickDirection": "ZeroMinusTick",
+    "price24hPcnt": "0",
+    "lastPrice": "109401.50",
+    "prevPrice24h": "109401.50",
+    "highPrice24h": "109401.50",
+    "lowPrice24h": "109401.50",
+    "prevPrice1h": "109401.50",
+    "markPrice": "121144.63",
+    "indexPrice": "114132.51",
+    "openInterest": "6.622",
+    "openInterestValue": "802219.74",
+    "turnover24h": "0.0000",
+    "volume24h": "0.0000",
+    "deliveryTime": "2025-12-26T08:00:00Z",
+    "basisRate": "0.06129209",
+    "deliveryFeeRate": "0",
+    "predictedDeliveryPrice": "0.00",
+    "basis": "-4730.84",
+    "basisRateYear": "0.30655351",
+    "nextFundingTime": "",
+    "fundingRate": "",
+    "bid1Price": "111254.50",
+    "bid1Size": "0.176",
+    "ask1Price": "131001.00",
+    "ask1Size": "0.580"
+  },
+  "cs": 31337927919,
+  "ts": 1760409119857
+}

@@ -1,0 +1,54 @@
+{
+    "retCode": 0,
+    "retMsg": "OK",
+    "op": "order.create-batch",
+    "data": {
+        "list": [
+            {
+                "category": "linear",
+                "symbol": "SOLUSDT",
+                "orderId": "",
+                "orderLinkId": "batch-000",
+                "createAt": ""
+            },
+            {
+                "category": "linear",
+                "symbol": "SOLUSDT",
+                "orderId": "",
+                "orderLinkId": "batch-001",
+                "createAt": ""
+            },
+            {
+                "category": "linear",
+                "symbol": "SOLUSDT",
+                "orderId": "",
+                "orderLinkId": "batch-002",
+                "createAt": ""
+            }
+        ]
+    },
+    "retExtInfo": {
+        "list": [
+            {
+                "code": 10001,
+                "msg": "position idx not match position mode"
+            },
+            {
+                "code": 10001,
+                "msg": "position idx not match position mode"
+            },
+            {
+                "code": 10001,
+                "msg": "position idx not match position mode"
+            }
+        ]
+    },
+    "header": {
+        "Timenow": "1740453408556",
+        "X-Bapi-Limit": "150",
+        "X-Bapi-Limit-Status": "147",
+        "X-Bapi-Limit-Reset-Timestamp": "1740453408555",
+        "Traceid": "0e32b551b3e17aae77651aadf6a5be80"
+    },
+    "connId": "cupviqn88smf24t2kpb0-536o"
+}

@@ -599,6 +599,37 @@ impl Stream {
                     .await;
                 }
             }
+            // The option and spread public streams reply without `op`, and
+            // may omit `req_id`: find the pending request by its topics.
+            IncomingMessage::CommandResp(reply) => {
+                let listed = |t: &Topic| {
+                    let t = t.to_string();
+                    reply.data.fail_topics.contains(&t) || reply.data.success_topics.contains(&t)
+                };
+                let key = reply.req_id.clone().or_else(|| {
+                    session
+                        .pending
+                        .iter()
+                        .find(|(_, topics)| topics.iter().any(listed))
+                        .map(|(key, _)| key.clone())
+                });
+                if let Some(topics) = key.and_then(|key| session.pending.remove(&key))
+                    && (!reply.success || !reply.data.fail_topics.is_empty())
+                {
+                    let failed: Vec<Topic> = topics
+                        .iter()
+                        .filter(|t| reply.data.fail_topics.contains(&t.to_string()))
+                        .cloned()
+                        .collect();
+                    let topics = if failed.is_empty() { topics } else { failed };
+                    warn!(?topics, ret_msg = ?reply.ret_msg, "subscribe rejected");
+                    self.emit_lifecycle(Event::SubscribeFailed {
+                        topics,
+                        ret_msg: reply.ret_msg.clone(),
+                    })
+                    .await;
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -672,7 +703,7 @@ fn event_kind(event: &Event) -> &'static str {
 
     match event {
         Event::Message(msg) => match msg {
-            IncomingMessage::Command(_) => "Command",
+            IncomingMessage::Command(_) | IncomingMessage::CommandResp(_) => "Command",
             IncomingMessage::TradeReply(_) => "TradeReply",
             IncomingMessage::Ticker(_) => "Ticker",
             IncomingMessage::Trade(_) => "Trade",

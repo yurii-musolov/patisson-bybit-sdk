@@ -1,0 +1,17 @@
+{
+    "retCode": 0,
+    "retMsg": "OK",
+    "result": {
+        "category": "spot",
+        "list": [
+            {
+                "symbol": "BTCUSDT",
+                "takerFeeRate": "0.001",
+                "makerFeeRate": "0.001",
+                "rpiMakerFeeRate": "0.001"
+            }
+        ]
+    },
+    "retExtInfo": {},
+    "time": 1787901023267
+}

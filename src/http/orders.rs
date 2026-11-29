@@ -2,10 +2,10 @@ use rust_decimal::{Decimal, serde::str_option::deserialize as option_decimal};
 use serde::{Deserialize, Serialize};
 use serde_aux::prelude::deserialize_number_from_string as number;
 
-use super::common::List;
 use crate::{
     CancelType, CreateType, OcoTriggerBy, OrderStatus, OrderType, PlaceType, PositionIdx,
-    RejectReason, Side, SmpType, TimeInForce, Timestamp, TpslMode, TriggerBy, TriggerDirection,
+    RejectReason, Side, SlippageToleranceType, SmpType, TimeInForce, Timestamp, TpslMode,
+    TriggerBy, TriggerDirection,
     enums::{Category, StopOrderType},
     serde::{empty_string_as_none, string_to_option_bool},
     ws::OrderMsg,
@@ -198,6 +198,10 @@ pub struct Order {
     pub cum_exec_value: Decimal,
     /// Cumulative executed trading fee. Classic spot is not supported
     pub cum_exec_fee: Decimal,
+    /// linear, spot: cumulative trading fee details, used instead of
+    /// `cumExecFee`.
+    #[serde(default)]
+    pub cum_fee_detail: Option<serde_json::Value>,
     /// Time in force
     pub time_in_force: TimeInForce,
     /// Order type. Market,Limit. For TP/SL order, it means the order type after triggered
@@ -258,7 +262,9 @@ pub struct Order {
     pub place_type: Option<PlaceType>,
     /// SMP execution type
     pub smp_type: SmpType,
-    /// Smp group ID. If the UID has no group, it is 0 by default
+    /// Smp group ID. If the UID has no group, it is 0 by default. Bybit
+    /// sends it as a number or as a string.
+    #[serde(deserialize_with = "number")]
     pub smp_group: i64,
     /// The counterparty's orderID which triggers this SMP execution
     #[serde(default, deserialize_with = "empty_string_as_none")]
@@ -269,6 +275,26 @@ pub struct Order {
     /// Order updated timestamp (ms)
     #[serde(deserialize_with = "number")]
     pub updated_time: Timestamp,
+    /// Spot and Futures market order slippage tolerance type.
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub slippage_tolerance_type: Option<SlippageToleranceType>,
+    /// Slippage tolerance value.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub slippage_tolerance: Option<Decimal>,
+    /// Extra trading fee information (Indonesian site spot orders, EU site
+    /// spot fiat orders); `None` otherwise.
+    #[serde(default, deserialize_with = "crate::serde::empty_string_or_vec")]
+    pub extra_fees: Option<Vec<crate::ws::ExtraFee>>,
+    /// Whether the order matched an RPI order as the counterparty.
+    #[serde(default)]
+    pub rpi_taker_access: Option<bool>,
+    /// Cumulative quantity matched against RPI orders as the counterparty.
+    #[serde(default, deserialize_with = "option_decimal")]
+    pub rpi_matched_qty: Option<Decimal>,
+    /// The parent order of an attached take-profit or stop-loss order
+    /// (futures and options).
+    #[serde(default, deserialize_with = "empty_string_as_none")]
+    pub parent_order_link_id: Option<String>,
 }
 
 impl Order {
@@ -305,6 +331,10 @@ impl Order {
         self.cum_exec_qty = msg.cum_exec_qty;
         self.cum_exec_value = msg.cum_exec_value;
         self.cum_exec_fee = msg.cum_exec_fee;
+        self.cum_fee_detail = msg.cum_fee_detail;
+        self.rpi_taker_access = msg.rpi_taker_access;
+        self.rpi_matched_qty = msg.rpi_matched_qty;
+        self.parent_order_link_id = msg.parent_order_link_id;
         self.time_in_force = msg.time_in_force;
         self.order_type = msg.order_type;
         self.stop_order_type = msg.stop_order_type;
@@ -337,7 +367,8 @@ impl Order {
 /// Build an [`Order`] from its first `order` stream message (an order that
 /// was not in a REST snapshot).
 ///
-/// `base_price` is not sent by the stream and stays `None`. When the stream
+/// `base_price` and `extra_fees` are not sent by the stream and stay
+/// `None`. When the stream
 /// omits `leavesQty`/`leavesValue`, they are derived as `qty - cumExecQty`
 /// and `price * leavesQty`.
 impl From<OrderMsg> for Order {
@@ -390,6 +421,13 @@ impl From<OrderMsg> for Order {
             smp_order_id: msg.smp_order_id,
             created_time: msg.created_time,
             updated_time: msg.updated_time,
+            cum_fee_detail: msg.cum_fee_detail,
+            slippage_tolerance_type: msg.slippage_tolerance_type,
+            slippage_tolerance: msg.slippage_tolerance,
+            extra_fees: None,
+            rpi_taker_access: msg.rpi_taker_access,
+            rpi_matched_qty: msg.rpi_matched_qty,
+            parent_order_link_id: msg.parent_order_link_id,
         }
     }
 }
@@ -962,8 +1000,17 @@ impl CancelAllOrdersRequest {
     }
 }
 
-/// Response for cancel-all: a flat list of cancelled order IDs.
-pub type CancelAllOrdersResponse = List<CancelOrderResponse>;
+/// Response for cancel-all: the cancelled order IDs.
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CancelAllOrdersResponse {
+    /// Cancelled orders.
+    pub list: Vec<CancelOrderResponse>,
+    /// Whether the request succeeded (`"1"`/`"0"`); not returned for
+    /// inverse on UTA 1.0.
+    #[serde(default, deserialize_with = "string_to_option_bool")]
+    pub success: Option<bool>,
+}
 
 // ── Order History ────────────────────────────────────────────────────────────
 
@@ -1151,7 +1198,11 @@ pub struct PlaceOrderBatchResult {
     #[serde(default, deserialize_with = "empty_string_as_none")]
     pub order_link_id: Option<String>,
     /// Order creation timestamp (ms). Note: Bybit uses the non-standard key "createAt".
-    #[serde(rename = "createAt", default)]
+    #[serde(
+        rename = "createAt",
+        default,
+        deserialize_with = "serde_aux::prelude::deserialize_option_number_from_string"
+    )]
     pub create_at: Option<Timestamp>,
 }
 

@@ -1,0 +1,20 @@
+{
+    "retCode": 0,
+    "retMsg": "success",
+    "result": {
+        "subMemberIds": [
+            "554117",
+            "592324",
+            "592334",
+            "1055262",
+            "1072055",
+            "1119352"
+        ],
+        "transferableSubMemberIds": [
+            "554117",
+            "592324"
+        ]
+    },
+    "retExtInfo": {},
+    "time": 1672147241320
+}

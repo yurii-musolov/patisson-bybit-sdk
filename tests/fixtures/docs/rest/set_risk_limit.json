@@ -1,0 +1,11 @@
+{
+    "retCode": 0,
+    "retMsg": "OK",
+    "result": {
+        "riskId": 4,
+        "riskLimitValue": "8000000",
+        "category": "linear"
+    },
+    "retExtInfo": {},
+    "time": 1672282270571
+}

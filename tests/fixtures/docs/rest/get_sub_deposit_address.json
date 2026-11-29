@@ -1,0 +1,17 @@
+{
+    "retCode": 0,
+    "retMsg": "success",
+    "result": {
+        "coin": "USDT",
+        "chains": {
+            "chainType": "TRC20",
+            "addressDeposit": "XXXXXX",
+            "tagDeposit": "",
+            "chain": "TRX",
+            "batchReleaseLimit": "-1",
+            "contractAddress": "gjLj6t"
+        }
+    },
+    "retExtInfo": {},
+    "time": 1736394845821
+}
