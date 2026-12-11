@@ -57,7 +57,8 @@ serde_ignored = "0.1.14"
 serde_path_to_error = "0.1.20"
 serde_repr = "0.1.20"
 serde_urlencoded = "0.7.1"
-serde-aux = "4.7"
+# Without its default `chrono` feature: the SDK only uses its number parsers.
+serde-aux = { version = "4.7", default-features = false }
 sha2 = "0.11.0"
 thiserror = "2.0.18"
 tokio = { version = "1.52.3", features = ["macros", "rt", "sync", "time"] }
