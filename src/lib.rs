@@ -132,6 +132,7 @@ pub mod __private {
 
 /// REST API: [`http::Client`], its [`http::Config`], request parameters and responses.
 pub mod http;
+pub mod margin;
 pub mod ret_code;
 /// WebSocket streams: [`ws::Stream`], [`ws::Handle`], [`ws::Config`] and the messages.
 pub mod ws;
