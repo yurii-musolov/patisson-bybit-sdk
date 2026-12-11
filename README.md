@@ -17,7 +17,7 @@ Every version change must be treated as a breaking change, including minor and p
 Users are strongly advised to pin an exact version, for example:
 
 ```toml
-patisson-bybit-sdk = "=0.5.0"
+patisson-bybit-sdk = "=0.5.1"
 ```
 
 ### Maintenance Policy
@@ -49,7 +49,7 @@ REST and WebSocket share one TLS backend, selected with a Cargo feature
   Windows, Security.framework on macOS).
 
 ```toml
-patisson-bybit-sdk = { version = "=0.5.0", default-features = false, features = ["native-tls"] }
+patisson-bybit-sdk = { version = "=0.5.1", default-features = false, features = ["native-tls"] }
 ```
 
 ## Examples
