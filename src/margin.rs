@@ -4,7 +4,8 @@
 //! Bybit values positions at the mark price: the `unrealized_pnl` functions
 //! reproduce `unrealisedPnl` of `GET /v5/position/list`. A position is a
 //! [`Side`] and a non-negative `size`, as Bybit reports it.
-//! [`linear_available_balance_change`] moves an available balance read over
+//! [`linear_available_balance_change`] and
+//! [`inverse_available_balance_change`] move an available balance read over
 //! REST along with the mark price, so it can stay current between REST
 //! snapshots without a request per price tick:
 //!
@@ -133,6 +134,56 @@ pub fn inverse_unrealized_pnl(
     signed(side, size) * (Decimal::ONE / avg_price - Decimal::ONE / mark_price)
 }
 
+/// Initial margin an inverse position needs at `mark_price` and `leverage`,
+/// in its settle coin: `size / (mark_price × leverage)` (`size` in contracts
+/// of 1 USD), without the closing fee Bybit's `positionIM` also reserves.
+/// Zero for a `mark_price` or `leverage` of 0.
+///
+/// ```
+/// use bybit::margin::inverse_initial_margin;
+/// use rust_decimal::dec;
+///
+/// // 20000 contracts at 40000 and 10x: 0.05 BTC.
+/// assert_eq!(inverse_initial_margin(dec!(20000), dec!(40000), dec!(10)), dec!(0.05));
+/// ```
+pub fn inverse_initial_margin(size: Decimal, mark_price: Decimal, leverage: Decimal) -> Decimal {
+    let value = mark_price * leverage;
+    if value.is_zero() {
+        return Decimal::ZERO;
+    }
+    size / value
+}
+
+/// How a cross-margin inverse position changes its settle coin's available
+/// balance when the mark price moves from `from_mark` to `to_mark`: the
+/// change of its unrealized PnL minus the change of its
+/// [`inverse_initial_margin`], in the settle coin. Use it like
+/// [`linear_available_balance_change`].
+///
+/// ```
+/// use bybit::{Side, margin::inverse_available_balance_change};
+/// use rust_decimal::dec;
+///
+/// // 20000 contracts long at 10x, 40000 -> 50000: +0.1 BTC PnL, and the
+/// // margin falls from 0.05 to 0.04 BTC.
+/// assert_eq!(
+///     inverse_available_balance_change(Side::Buy, dec!(20000), dec!(10), dec!(40000), dec!(50000)),
+///     dec!(0.11)
+/// );
+/// ```
+pub fn inverse_available_balance_change(
+    side: Side,
+    size: Decimal,
+    leverage: Decimal,
+    from_mark: Decimal,
+    to_mark: Decimal,
+) -> Decimal {
+    let pnl = inverse_unrealized_pnl(side, size, from_mark, to_mark);
+    let margin = inverse_initial_margin(size, to_mark, leverage)
+        - inverse_initial_margin(size, from_mark, leverage);
+    pnl - margin
+}
+
 #[cfg(test)]
 mod tests {
     use rust_decimal::dec;
@@ -201,5 +252,28 @@ mod tests {
             change(dec!(100), dec!(104)) + change(dec!(104), dec!(97)),
             change(dec!(100), dec!(97))
         );
+    }
+
+    #[test]
+    fn inverse_initial_margin_of_a_zero_price_or_leverage_is_zero() {
+        assert_eq!(
+            inverse_initial_margin(dec!(100), Decimal::ZERO, dec!(10)),
+            Decimal::ZERO
+        );
+        assert_eq!(
+            inverse_initial_margin(dec!(100), dec!(100), Decimal::ZERO),
+            Decimal::ZERO
+        );
+    }
+
+    #[test]
+    fn inverse_available_balance_changes_add_up() {
+        let change =
+            |from, to| inverse_available_balance_change(Side::Sell, dec!(1000), dec!(5), from, to);
+        let whole = change(dec!(100), dec!(80));
+        let parts = change(dec!(100), dec!(90)) + change(dec!(90), dec!(80));
+        assert_eq!(whole.round_dp(12), parts.round_dp(12));
+        // A short gains as the price falls.
+        assert!(whole.is_sign_positive());
     }
 }
